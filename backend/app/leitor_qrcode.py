@@ -1,6 +1,6 @@
 import cv2
 
-from app.banco import buscar_colaborador_por_qr
+from backend.app.banco import buscar_colaborador_por_qr
 
 
 def criar_detector_qrcode():

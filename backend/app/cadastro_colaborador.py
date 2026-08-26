@@ -1,8 +1,8 @@
-from app.banco import (
+from backend.app.banco import (
     buscar_colaborador_por_matricula,
     cadastrar_colaborador,
 )
-from app.gerador_qrcode import gerar_codigo_qr, gerar_imagem_qrcode
+from backend.app.banco import.gerador_qrcode import gerar_codigo_qr, gerar_imagem_qrcode
 
 
 def cadastrar_colaborador_com_qrcode(nome, matricula, setor, funcao):

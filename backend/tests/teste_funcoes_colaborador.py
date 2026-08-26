@@ -1,11 +1,4 @@
-import sys
-from pathlib import Path
-
-
-PASTA_PROJETO = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(PASTA_PROJETO))
-
-from app.banco import (
+from backend.app.banco import (
     buscar_colaborador_por_matricula,
     buscar_colaborador_por_qr,
     cadastrar_colaborador,

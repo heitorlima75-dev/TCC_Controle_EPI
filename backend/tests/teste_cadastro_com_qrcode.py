@@ -1,26 +1,20 @@
-import sys
 from pathlib import Path
 
 import cv2
 
-
-PASTA_PROJETO = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(PASTA_PROJETO))
-
-from app.banco import (
+from backend.app.banco import (
     buscar_colaborador_por_matricula,
     buscar_colaborador_por_qr,
     conectar,
 )
-from app.cadastro_colaborador import cadastrar_colaborador_com_qrcode
+from backend.app.cadastro_colaborador import cadastrar_colaborador_com_qrcode
 
+
+PASTA_PROJETO = Path(__file__).resolve().parents[2]
+PASTA_QRCODES = PASTA_PROJETO / "storage" / "qrcodes"
 
 MATRICULA_TESTE = "CADASTRO-QR-TESTE-001"
-CAMINHO_QR_TESTE = (
-    PASTA_PROJETO
-    / "qrcodes"
-    / f"qr_{MATRICULA_TESTE}.png"
-)
+CAMINHO_QR_TESTE = PASTA_QRCODES / f"qr_{MATRICULA_TESTE}.png"
 
 
 def limpar_dados_teste():

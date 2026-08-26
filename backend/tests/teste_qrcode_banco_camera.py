@@ -1,21 +1,18 @@
 import os
-import sys
 from pathlib import Path
 
 import cv2
 from dotenv import load_dotenv
 
-
-PASTA_PROJETO = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(PASTA_PROJETO))
-load_dotenv(PASTA_PROJETO / ".env")
-
-from app.banco import (
+from backend.app.banco import (
     buscar_colaborador_por_qr,
     cadastrar_colaborador,
     conectar,
 )
 
+
+PASTA_PROJETO = Path(__file__).resolve().parents[2]
+load_dotenv(PASTA_PROJETO / ".env")
 
 CAMERA_INDEX = int(os.getenv("CAMERA_INDEX", "0"))
 

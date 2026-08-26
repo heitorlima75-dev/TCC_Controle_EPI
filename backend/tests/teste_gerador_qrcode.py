@@ -1,13 +1,9 @@
-import sys
-from pathlib import Path
-
 import cv2
 
-
-PASTA_PROJETO = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(PASTA_PROJETO))
-
-from app.gerador_qrcode import gerar_codigo_qr, gerar_imagem_qrcode
+from backend.app.gerador_qrcode import (
+    gerar_codigo_qr,
+    gerar_imagem_qrcode,
+)
 
 
 MATRICULA_TESTE = "GERADOR-TESTE-001"

@@ -1,24 +1,22 @@
-import sys
 from pathlib import Path
 
 import cv2
 import numpy as np
 import qrcode
 
+from backend.app.banco import cadastrar_colaborador, conectar
+from backend.app.leitor_qrcode import identificar_colaborador_no_frame
 
-PASTA_PROJETO = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(PASTA_PROJETO))
 
-from app.banco import cadastrar_colaborador, conectar
-from app.leitor_qrcode import identificar_colaborador_no_frame
-
+PASTA_PROJETO = Path(__file__).resolve().parents[2]
+PASTA_QRCODES = PASTA_PROJETO / "storage" / "qrcodes"
 
 MATRICULA_TESTE = "LEITOR-QR-TESTE-001"
 CODIGO_VALIDO = "QR-LEITOR-VALIDO-001"
 CODIGO_INVALIDO = "QR-LEITOR-INVALIDO-001"
 
-CAMINHO_VALIDO = PASTA_PROJETO / "qrcodes" / "teste_leitor_valido.png"
-CAMINHO_INVALIDO = PASTA_PROJETO / "qrcodes" / "teste_leitor_invalido.png"
+CAMINHO_VALIDO = PASTA_QRCODES / "teste_leitor_valido.png"
+CAMINHO_INVALIDO = PASTA_QRCODES / "teste_leitor_invalido.png"
 
 
 def limpar_dados_teste():

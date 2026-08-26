@@ -6,7 +6,7 @@ from dotenv import load_dotenv
 from psycopg2.extras import RealDictCursor
 
 
-PASTA_PROJETO = Path(__file__).resolve().parent.parent
+PASTA_PROJETO = Path(__file__).resolve().parents[2]
 load_dotenv(PASTA_PROJETO / ".env")
 
 

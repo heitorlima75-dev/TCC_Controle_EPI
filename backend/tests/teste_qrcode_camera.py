@@ -5,7 +5,7 @@ import cv2
 from dotenv import load_dotenv
 
 
-PASTA_PROJETO = Path(__file__).resolve().parent.parent
+PASTA_PROJETO = Path(__file__).resolve().parents[2]
 load_dotenv(PASTA_PROJETO / ".env")
 
 CAMERA_INDEX = int(os.getenv("CAMERA_INDEX", "0"))

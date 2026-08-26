@@ -3,10 +3,9 @@ import secrets
 from pathlib import Path
 
 import qrcode
+PASTA_PROJETO = Path(__file__).resolve().parents[2]
+PASTA_QRCODES = PASTA_PROJETO / "storage" / "qrcodes"
 
-
-PASTA_PROJETO = Path(__file__).resolve().parent.parent
-PASTA_QRCODES = PASTA_PROJETO / "qrcodes"
 
 
 def gerar_codigo_qr():

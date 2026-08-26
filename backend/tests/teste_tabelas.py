@@ -1,11 +1,4 @@
-import sys
-from pathlib import Path
-
-
-PASTA_PROJETO = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(PASTA_PROJETO))
-
-from app.banco import conectar
+from backend.app.banco import conectar
 
 
 TABELAS_ESPERADAS = {
@@ -15,6 +8,8 @@ TABELAS_ESPERADAS = {
 
 
 def testar_tabelas():
+    """Verifica se todas as tabelas esperadas existem no PostgreSQL."""
+
     conexao = None
 
     try:
@@ -46,6 +41,11 @@ def testar_tabelas():
 
         print("\nTESTE APROVADO")
         print("Todas as tabelas esperadas foram encontradas.")
+
+    except Exception as erro:
+        print("\nTESTE REPROVADO")
+        print(f"Erro: {erro}")
+        raise
 
     finally:
         if conexao is not None:

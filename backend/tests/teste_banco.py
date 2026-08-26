@@ -1,15 +1,9 @@
-import sys
-from pathlib import Path
-
-
-# Permite importar arquivos da pasta app
-PASTA_PROJETO = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(PASTA_PROJETO))
-
-from app.banco import conectar
+from backend.app.banco import conectar
 
 
 def testar_conexao():
+    """Testa a conexão com o PostgreSQL configurado no projeto."""
+
     conexao = None
 
     try:
@@ -24,14 +18,16 @@ def testar_conexao():
 
             banco, usuario, versao = cursor.fetchone()
 
-        print("\nConexão realizada com sucesso!")
+        print("\nTESTE APROVADO")
+        print("Conexão realizada com sucesso!")
         print(f"Banco conectado: {banco}")
         print(f"Usuário: {usuario}")
         print(f"Versão: {versao}")
 
     except Exception as erro:
-        print("\nFalha ao conectar com o banco.")
+        print("\nTESTE REPROVADO")
         print(f"Erro: {erro}")
+        raise
 
     finally:
         if conexao is not None:

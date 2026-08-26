@@ -1,11 +1,5 @@
-import sys
-from pathlib import Path
 
-
-PASTA_PROJETO = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(PASTA_PROJETO))
-
-from app.banco import conectar
+from backend.app.banco import conectar
 
 
 def testar_registros_acesso():

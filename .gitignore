@@ -1,5 +1,49 @@
+# Ambiente virtual
 venv/
+.venv/
+env/
+
+# Variáveis de ambiente e credenciais
 .env
+.env.*
+!.env.example
+
+# Cache e arquivos compilados do Python
 __pycache__/
-*.pyc
-qrcodes/*.png
+*.py[cod]
+*$py.class
+
+# Testes e cobertura
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Arquivos temporários e logs
+*.log
+*.tmp
+*.temp
+
+# Arquivos de construção do Python
+build/
+dist/
+*.egg-info/
+
+# Configurações locais de editores
+.vscode/
+.idea/
+
+# Arquivos do sistema operacional
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Pasta local do Flask
+instance/
+
+# QR Codes gerados
+storage/qrcodes/*
+!storage/qrcodes/.gitkeep
+
+# Modelos e pesos do YOLO
+backend/models/*
+!backend/models/.gitkeep
