@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+
+
+{% block title %}
+Dashboard
+{% endblock %}
+
+
+{% block page_title %}
+Dashboard
+{% endblock %}
+
+
+{% block content %}
+
+<div class="cards">
+
+    <div class="card">
+
+        <span class="card-titulo">
+            Colaboradores
+        </span>
+
+        <strong class="card-valor">
+            0
+        </strong>
+
+        <span class="card-descricao">
+            Cadastrados no sistema
+        </span>
+
+    </div>
+
+
+    <div class="card">
+
+        <span class="card-titulo">
+            Acessos Liberados
+        </span>
+
+        <strong class="card-valor">
+            0
+        </strong>
+
+        <span class="card-descricao">
+            Entradas autorizadas
+        </span>
+
+    </div>
+
+
+    <div class="card">
+
+        <span class="card-titulo">
+            Acessos Negados
+        </span>
+
+        <strong class="card-valor">
+            0
+        </strong>
+
+        <span class="card-descricao">
+            Entradas bloqueadas
+        </span>
+
+    </div>
+
+
+    <div class="card">
+
+        <span class="card-titulo">
+            Sistema
+        </span>
+
+        <strong class="card-status">
+            Online
+        </strong>
+
+        <span class="card-descricao">
+            Monitoramento ativo
+        </span>
+
+    </div>
+
+</div>
+
+
+<div class="painel">
+
+    <div class="painel-cabecalho">
+
+        <div>
+            <h3>Últimos acessos</h3>
+
+            <p>
+                Movimentações recentes do sistema
+            </p>
+        </div>
+
+    </div>
+
+
+    <div class="tabela-container">
+
+        <table>
+
+            <thead>
+
+                <tr>
+                    <th>Colaborador</th>
+                    <th>Data / Hora</th>
+                    <th>Capacete</th>
+                    <th>Óculos</th>
+                    <th>Resultado</th>
+                </tr>
+
+            </thead>
+
+
+            <tbody>
+
+                <tr>
+
+                    <td colspan="5" class="sem-dados">
+
+                        Nenhum acesso registrado.
+
+                    </td>
+
+                </tr>
+
+            </tbody>
+
+        </table>
+
+    </div>
+
+</div>
+
+{% endblock %}

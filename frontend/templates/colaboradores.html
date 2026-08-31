@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+
+
+{% block title %}
+Colaboradores
+{% endblock %}
+
+
+{% block page_title %}
+Colaboradores
+{% endblock %}
+
+
+{% block content %}
+
+<div class="painel">
+
+    <div class="painel-cabecalho">
+
+        <div>
+
+            <h3>
+                Colaboradores cadastrados
+            </h3>
+
+            <p>
+                Gerencie os colaboradores autorizados
+                a utilizar o sistema.
+            </p>
+
+        </div>
+
+
+        <button class="botao-principal">
+            + Novo colaborador
+        </button>
+
+    </div>
+
+
+    <div class="tabela-container">
+
+        <table>
+
+            <thead>
+
+                <tr>
+                    <th>Nome</th>
+                    <th>Matrícula</th>
+                    <th>Setor</th>
+                    <th>Função</th>
+                    <th>Status</th>
+                </tr>
+
+            </thead>
+
+
+            <tbody>
+
+                <tr>
+
+                    <td colspan="5" class="sem-dados">
+
+                        Nenhum colaborador encontrado.
+
+                    </td>
+
+                </tr>
+
+            </tbody>
+
+        </table>
+
+    </div>
+
+</div>
+
+{% endblock %}

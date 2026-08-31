@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+
+
+{% block title %}
+Acessos
+{% endblock %}
+
+
+{% block page_title %}
+Registros de Acesso
+{% endblock %}
+
+
+{% block content %}
+
+<div class="painel">
+
+    <div class="painel-cabecalho">
+
+        <div>
+
+            <h3>
+                Histórico de acessos
+            </h3>
+
+            <p>
+                Consulte as tentativas de acesso
+                registradas pelo sistema.
+            </p>
+
+        </div>
+
+    </div>
+
+
+    <div class="tabela-container">
+
+        <table>
+
+            <thead>
+
+                <tr>
+                    <th>Colaborador</th>
+                    <th>QR</th>
+                    <th>Capacete</th>
+                    <th>Óculos</th>
+                    <th>Resultado</th>
+                    <th>Data / Hora</th>
+                </tr>
+
+            </thead>
+
+
+            <tbody>
+
+                <tr>
+
+                    <td colspan="6" class="sem-dados">
+
+                        Nenhum acesso registrado.
+
+                    </td>
+
+                </tr>
+
+            </tbody>
+
+        </table>
+
+    </div>
+
+</div>
+
+{% endblock %}

@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0"
+    >
+
+    <title>
+        {% block title %}
+        Controle de Acesso
+        {% endblock %}
+    </title>
+
+    <link
+        rel="stylesheet"
+        href="{{ url_for('static', filename='css/style.css') }}"
+    >
+</head>
+
+<body>
+
+    <aside class="sidebar">
+
+        <div class="sidebar-topo">
+            <h1>Controle EPI</h1>
+            <p>Sistema de Acesso</p>
+        </div>
+
+        <nav class="menu">
+
+            <a href="/">
+                Dashboard
+            </a>
+
+            <a href="/colaboradores">
+                Colaboradores
+            </a>
+
+            <a href="/acessos">
+                Acessos
+            </a>
+
+        </nav>
+
+        <div class="sidebar-rodape">
+            <p>TCC - SENAI</p>
+        </div>
+
+    </aside>
+
+
+    <main class="conteudo">
+
+        <header class="cabecalho">
+
+            <div>
+                <h2>
+                    {% block page_title %}
+                    Sistema de Controle de Acesso
+                    {% endblock %}
+                </h2>
+
+                <p>
+                    Verificação de colaboradores e EPIs
+                </p>
+            </div>
+
+            <div class="status-sistema">
+                <span class="status-indicador"></span>
+                Sistema online
+            </div>
+
+        </header>
+
+
+        <section class="pagina">
+
+            {% block content %}
+            {% endblock %}
+
+        </section>
+
+    </main>
+
+</body>
+</html>

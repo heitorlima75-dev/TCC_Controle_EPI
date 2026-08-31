@@ -3,14 +3,14 @@ import secrets
 from pathlib import Path
 
 import qrcode
+
+
 PASTA_PROJETO = Path(__file__).resolve().parents[2]
 PASTA_QRCODES = PASTA_PROJETO / "storage" / "qrcodes"
 
 
-
 def gerar_codigo_qr():
     """Gera um código aleatório e difícil de adivinhar."""
-
     codigo_aleatorio = secrets.token_urlsafe(24)
     return f"EPI-{codigo_aleatorio}"
 
@@ -18,7 +18,7 @@ def gerar_codigo_qr():
 def preparar_matricula_para_arquivo(matricula):
     """Remove caracteres inadequados do nome do arquivo."""
 
-    matricula = matricula.strip()
+    matricula = str(matricula).strip()
 
     if not matricula:
         raise ValueError("A matrícula não pode estar vazia.")
@@ -28,6 +28,8 @@ def preparar_matricula_para_arquivo(matricula):
 
 def gerar_imagem_qrcode(codigo_qr, matricula):
     """Gera a imagem PNG do QR Code de um colaborador."""
+
+    codigo_qr = str(codigo_qr).strip()
 
     if not codigo_qr:
         raise ValueError("O código do QR Code não pode estar vazio.")

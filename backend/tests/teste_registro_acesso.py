@@ -1,149 +1,339 @@
+import secrets
+from pathlib import Path
 
-from backend.app.banco import conectar
+from backend.app.banco import (
+    conectar,
+    registrar_acesso,
+)
+from backend.app.cadastro_colaborador import (
+    cadastrar_colaborador_com_qrcode,
+)
 
 
 def testar_registros_acesso():
-    conexao = None
+    """
+    Testa a função real de registro de acesso.
+
+    Casos testados:
+    1. acesso liberado com cartão válido;
+    2. acesso negado por falta de EPI;
+    3. acesso negado por QR desconhecido.
+
+    Todos os dados temporários são removidos no final.
+    """
+
+    colaborador_id = None
+    cartao_id = None
+    caminho_qrcode = None
+
+    registros_criados = []
+
+    sufixo = secrets.token_hex(4)
 
     try:
-        conexao = conectar()
 
-        with conexao.cursor() as cursor:
-            # Cria um colaborador temporário
-            cursor.execute(
-                """
-                INSERT INTO colaboradores (
-                    nome,
-                    matricula,
-                    setor,
-                    funcao,
-                    codigo_qr
-                )
-                VALUES (%s, %s, %s, %s, %s)
-                RETURNING id;
-                """,
-                (
-                    "Teste Registro de Acesso",
-                    "ACESSO-TESTE-001",
-                    "Produção",
-                    "Operador",
-                    "QR-ACESSO-TESTE-001",
-                ),
+        # ====================================================
+        # CRIA COLABORADOR + CARTÃO + QR
+        # ====================================================
+
+        resultado_cadastro = (
+            cadastrar_colaborador_com_qrcode(
+                nome="Teste Registro de Acesso",
+                setor="Produção",
+                funcao="Operador",
             )
+        )
 
-            colaborador_id = cursor.fetchone()[0]
+        colaborador = resultado_cadastro[
+            "colaborador"
+        ]
 
-            # Testa um acesso liberado
-            cursor.execute(
-                """
-                INSERT INTO registros_acesso (
-                    colaborador_id,
-                    codigo_qr_lido,
-                    qr_valido,
-                    capacete_detectado,
-                    oculos_detectado,
-                    confianca_capacete,
-                    confianca_oculos,
-                    resultado,
-                    motivo
-                )
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
-                RETURNING id;
-                """,
-                (
-                    colaborador_id,
-                    "QR-ACESSO-TESTE-001",
-                    True,
-                    True,
-                    True,
-                    0.95,
-                    0.91,
-                    "LIBERADO",
-                    "Todos os EPIs foram detectados.",
-                ),
-            )
+        cartao = resultado_cadastro[
+            "cartao"
+        ]
 
-            acesso_liberado_id = cursor.fetchone()[0]
+        caminho_qrcode = Path(
+            resultado_cadastro[
+                "caminho_qrcode"
+            ]
+        )
 
-            # Testa um acesso negado
-            cursor.execute(
-                """
-                INSERT INTO registros_acesso (
-                    colaborador_id,
-                    codigo_qr_lido,
-                    qr_valido,
-                    capacete_detectado,
-                    oculos_detectado,
-                    confianca_capacete,
-                    confianca_oculos,
-                    resultado,
-                    motivo
-                )
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
-                RETURNING id;
-                """,
-                (
-                    colaborador_id,
-                    "QR-ACESSO-TESTE-001",
-                    True,
-                    True,
-                    False,
-                    0.93,
-                    0.20,
-                    "NEGADO",
-                    "Óculos de proteção não detectados.",
-                ),
-            )
+        colaborador_id = colaborador["id"]
+        cartao_id = cartao["id"]
 
-            acesso_negado_id = cursor.fetchone()[0]
+        codigo_qr = cartao["codigo_qr"]
 
-            # Consulta os dois registros
-            cursor.execute(
-                """
-                SELECT
-                    resultado,
-                    capacete_detectado,
-                    oculos_detectado,
-                    motivo
-                FROM registros_acesso
-                WHERE id IN (%s, %s)
-                ORDER BY id;
-                """,
-                (acesso_liberado_id, acesso_negado_id),
-            )
+        # Confirma que a estrutura inicial está correta.
+        assert colaborador["ativo"] is True
+        assert cartao["status"] == "VALIDO"
+        assert codigo_qr.startswith("EPI-")
 
-            registros = cursor.fetchall()
+        # ====================================================
+        # TESTE 1 - ACESSO LIBERADO
+        # ====================================================
 
-            assert len(registros) == 2
+        acesso_liberado = registrar_acesso(
+            colaborador_id=colaborador_id,
+            cartao_id=cartao_id,
+            codigo_qr_lido=codigo_qr,
+            qr_valido=True,
+            capacete_detectado=True,
+            oculos_detectado=True,
+            confianca_capacete=0.95,
+            confianca_oculos=0.91,
+            resultado="LIBERADO",
+            motivo="Todos os EPIs foram detectados.",
+        )
 
-            assert registros[0][0] == "LIBERADO"
-            assert registros[0][1] is True
-            assert registros[0][2] is True
+        registros_criados.append(
+            acesso_liberado["id"]
+        )
 
-            assert registros[1][0] == "NEGADO"
-            assert registros[1][1] is True
-            assert registros[1][2] is False
+        assert (
+            acesso_liberado["resultado"]
+            == "LIBERADO"
+        )
 
-        # Desfaz todos os dados temporários
-        conexao.rollback()
+        assert (
+            acesso_liberado["qr_valido"]
+            is True
+        )
+
+        assert (
+            acesso_liberado["colaborador_id"]
+            == colaborador_id
+        )
+
+        assert (
+            acesso_liberado["cartao_id"]
+            == cartao_id
+        )
+
+        assert (
+            acesso_liberado["capacete_detectado"]
+            is True
+        )
+
+        assert (
+            acesso_liberado["oculos_detectado"]
+            is True
+        )
+
+        # ====================================================
+        # TESTE 2 - ACESSO NEGADO POR FALTA DE EPI
+        # ====================================================
+
+        acesso_negado_epi = registrar_acesso(
+            colaborador_id=colaborador_id,
+            cartao_id=cartao_id,
+            codigo_qr_lido=codigo_qr,
+            qr_valido=True,
+            capacete_detectado=True,
+            oculos_detectado=False,
+            confianca_capacete=0.93,
+            confianca_oculos=0.20,
+            resultado="NEGADO",
+            motivo="Óculos de proteção não detectados.",
+        )
+
+        registros_criados.append(
+            acesso_negado_epi["id"]
+        )
+
+        assert (
+            acesso_negado_epi["resultado"]
+            == "NEGADO"
+        )
+
+        assert (
+            acesso_negado_epi["qr_valido"]
+            is True
+        )
+
+        assert (
+            acesso_negado_epi["colaborador_id"]
+            == colaborador_id
+        )
+
+        assert (
+            acesso_negado_epi["cartao_id"]
+            == cartao_id
+        )
+
+        assert (
+            acesso_negado_epi["capacete_detectado"]
+            is True
+        )
+
+        assert (
+            acesso_negado_epi["oculos_detectado"]
+            is False
+        )
+
+        # ====================================================
+        # TESTE 3 - QR NÃO CADASTRADO
+        # ====================================================
+
+        codigo_qr_invalido = (
+            f"QR-INVALIDO-{sufixo}"
+        )
+
+        acesso_qr_invalido = registrar_acesso(
+            colaborador_id=None,
+            cartao_id=None,
+            codigo_qr_lido=codigo_qr_invalido,
+            qr_valido=False,
+            capacete_detectado=None,
+            oculos_detectado=None,
+            confianca_capacete=None,
+            confianca_oculos=None,
+            resultado="NEGADO",
+            motivo="QR Code não cadastrado.",
+        )
+
+        registros_criados.append(
+            acesso_qr_invalido["id"]
+        )
+
+        assert (
+            acesso_qr_invalido["resultado"]
+            == "NEGADO"
+        )
+
+        assert (
+            acesso_qr_invalido["qr_valido"]
+            is False
+        )
+
+        assert (
+            acesso_qr_invalido["colaborador_id"]
+            is None
+        )
+
+        assert (
+            acesso_qr_invalido["cartao_id"]
+            is None
+        )
+
+        assert (
+            acesso_qr_invalido["capacete_detectado"]
+            is None
+        )
+
+        assert (
+            acesso_qr_invalido["oculos_detectado"]
+            is None
+        )
+
+        # ====================================================
+        # RESULTADO
+        # ====================================================
 
         print("\nTESTE APROVADO")
-        print("Registro de acesso liberado funcionando.")
-        print("Registro de acesso negado funcionando.")
-        print("Os dados temporários não foram mantidos.")
+
+        print(
+            "Acesso liberado com cartão válido funcionando."
+        )
+
+        print(
+            "Acesso negado por falta de EPI funcionando."
+        )
+
+        print(
+            "QR não cadastrado funcionando."
+        )
+
+        print(
+            "Relacionamento com cartao_id funcionando."
+        )
 
     except Exception as erro:
-        if conexao is not None:
-            conexao.rollback()
 
         print("\nTESTE REPROVADO")
         print(f"Erro: {erro}")
+
         raise
 
     finally:
-        if conexao is not None:
-            conexao.close()
-            print("Conexão encerrada.")
+
+        # ====================================================
+        # LIMPEZA
+        # ====================================================
+
+        conexao = None
+
+        try:
+
+            conexao = conectar()
+
+            with conexao.cursor() as cursor:
+
+                # Primeiro remove os registros de acesso.
+                if registros_criados:
+
+                    cursor.execute(
+                        """
+                        DELETE FROM registros_acesso
+                        WHERE id = ANY(%s);
+                        """,
+                        (registros_criados,),
+                    )
+
+                # Depois remove os cartões.
+                if colaborador_id is not None:
+
+                    cursor.execute(
+                        """
+                        DELETE FROM cartoes_acesso
+                        WHERE colaborador_id = %s;
+                        """,
+                        (colaborador_id,),
+                    )
+
+                    # Por último remove o colaborador.
+                    cursor.execute(
+                        """
+                        DELETE FROM colaboradores
+                        WHERE id = %s;
+                        """,
+                        (colaborador_id,),
+                    )
+
+            conexao.commit()
+
+            # Remove imagem do QR temporário.
+            if (
+                caminho_qrcode is not None
+                and caminho_qrcode.exists()
+            ):
+                caminho_qrcode.unlink()
+
+            print(
+                "Dados e imagem temporários removidos."
+            )
+
+        except Exception as erro_limpeza:
+
+            if conexao is not None:
+                conexao.rollback()
+
+            print(
+                "Aviso: erro ao remover "
+                "dados temporários."
+            )
+
+            print(
+                f"Erro da limpeza: {erro_limpeza}"
+            )
+
+        finally:
+
+            if conexao is not None:
+                conexao.close()
+
+            print(
+                "Conexão de limpeza encerrada."
+            )
 
 
 if __name__ == "__main__":

@@ -10,7 +10,14 @@ def criar_detector_qrcode():
 
 
 def ler_qrcode_no_frame(frame, detector=None):
-    """Procura e lê um QR Code em uma imagem da câmera."""
+    """
+    Procura e lê um QR Code em um frame da câmera.
+
+    Retorna:
+        dict:
+            codigo_qr: conteúdo encontrado ou None.
+            pontos: coordenadas do QR Code na imagem.
+    """
 
     if frame is None:
         raise ValueError("O frame da câmera não pode ser vazio.")
@@ -20,20 +27,29 @@ def ler_qrcode_no_frame(frame, detector=None):
 
     codigo_qr, pontos, _ = detector.detectAndDecode(frame)
 
+    codigo_qr = codigo_qr.strip() if codigo_qr else None
+
     return {
-        "codigo_qr": codigo_qr if codigo_qr else None,
+        "codigo_qr": codigo_qr,
         "pontos": pontos,
     }
 
 
 def identificar_colaborador_no_frame(frame, detector=None):
-    """Lê o QR Code e procura o colaborador no banco."""
+    """
+    Lê um QR Code no frame e procura o colaborador correspondente
+    no banco de dados.
+    """
 
-    leitura = ler_qrcode_no_frame(frame, detector)
+    leitura = ler_qrcode_no_frame(
+        frame,
+        detector,
+    )
 
     codigo_qr = leitura["codigo_qr"]
     pontos = leitura["pontos"]
 
+    # Nenhum QR encontrado
     if codigo_qr is None:
         return {
             "status": "AGUARDANDO_QR",
@@ -42,8 +58,13 @@ def identificar_colaborador_no_frame(frame, detector=None):
             "colaborador": None,
         }
 
-    colaborador = buscar_colaborador_por_qr(codigo_qr)
+    # Procura o QR no PostgreSQL
+    colaborador = buscar_colaborador_por_qr(
+        codigo_qr
+    )
 
+    # QR existe fisicamente, mas não pertence
+    # a nenhum colaborador ativo.
     if colaborador is None:
         return {
             "status": "NAO_CADASTRADO",
@@ -52,6 +73,7 @@ def identificar_colaborador_no_frame(frame, detector=None):
             "colaborador": None,
         }
 
+    # Colaborador identificado
     return {
         "status": "IDENTIFICADO",
         "codigo_qr": codigo_qr,
