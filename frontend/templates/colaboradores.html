@@ -31,7 +31,11 @@ Colaboradores
         </div>
 
 
-        <button class="botao-principal">
+        <button
+            type="button"
+            class="botao-principal"
+            data-abrir-modal="novo-colaborador"
+        >
             + Novo colaborador
         </button>
 
@@ -49,7 +53,8 @@ Colaboradores
                     <th>Matrícula</th>
                     <th>Setor</th>
                     <th>Função</th>
-                    <th>Status</th>
+                    <th>Funcionário</th>
+                    <th>Cartão</th>
                 </tr>
 
             </thead>
@@ -57,15 +62,40 @@ Colaboradores
 
             <tbody>
 
-                <tr>
+                {% for colaborador in colaboradores %}
 
-                    <td colspan="5" class="sem-dados">
+                    <tr>
+                        <td>{{ colaborador.nome }}</td>
+                        <td>{{ colaborador.matricula }}</td>
+                        <td>{{ colaborador.setor }}</td>
+                        <td>{{ colaborador.funcao }}</td>
+                        <td>
+                            <span class="etiqueta {{ 'etiqueta-sucesso' if colaborador.ativo else 'etiqueta-erro' }}">
+                                {{ "ATIVO" if colaborador.ativo else "INATIVO" }}
+                            </span>
+                        </td>
+                        <td>
+                            {% if colaborador.status_cartao %}
+                                <span class="etiqueta {{ 'etiqueta-sucesso' if colaborador.status_cartao == 'VALIDO' else 'etiqueta-alerta' }}">
+                                    {{ colaborador.status_cartao }}
+                                </span>
+                            {% else %}
+                                <span class="etiqueta etiqueta-neutra">
+                                    SEM CARTÃO
+                                </span>
+                            {% endif %}
+                        </td>
+                    </tr>
 
-                        Nenhum colaborador encontrado.
+                {% else %}
 
-                    </td>
+                    <tr>
+                        <td colspan="6" class="sem-dados">
+                            Nenhum colaborador encontrado.
+                        </td>
+                    </tr>
 
-                </tr>
+                {% endfor %}
 
             </tbody>
 
@@ -73,6 +103,101 @@ Colaboradores
 
     </div>
 
+</div>
+
+
+{% if mensagem %}
+    <div class="mensagem mensagem-sucesso" role="status">
+        {{ mensagem }}
+    </div>
+{% endif %}
+
+
+{% if erro %}
+    <div class="mensagem mensagem-erro" role="alert">
+        {{ erro }}
+    </div>
+{% endif %}
+
+
+<div
+    class="modal-fundo {{ 'modal-visivel' if abrir_modal else '' }}"
+    data-modal="novo-colaborador"
+    aria-hidden="{{ 'false' if abrir_modal else 'true' }}"
+>
+    <div
+        class="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="titulo-novo-colaborador"
+    >
+        <div class="modal-cabecalho">
+            <div>
+                <h3 id="titulo-novo-colaborador">
+                    Novo colaborador
+                </h3>
+                <p>
+                    A matrícula e o QR Code serão gerados automaticamente.
+                </p>
+            </div>
+
+            <button
+                type="button"
+                class="botao-fechar"
+                data-fechar-modal
+                aria-label="Fechar"
+            >
+                &times;
+            </button>
+        </div>
+
+        <form method="post" class="formulario">
+            <label for="nome">Nome</label>
+            <input
+                type="text"
+                id="nome"
+                name="nome"
+                value="{{ dados_formulario.nome }}"
+                maxlength="120"
+                autocomplete="name"
+                required
+            >
+
+            <label for="setor">Setor</label>
+            <input
+                type="text"
+                id="setor"
+                name="setor"
+                value="{{ dados_formulario.setor }}"
+                maxlength="80"
+                required
+            >
+
+            <label for="funcao">Função</label>
+            <input
+                type="text"
+                id="funcao"
+                name="funcao"
+                value="{{ dados_formulario.funcao }}"
+                maxlength="80"
+                required
+            >
+
+            <div class="formulario-acoes">
+                <button
+                    type="button"
+                    class="botao-secundario"
+                    data-fechar-modal
+                >
+                    Cancelar
+                </button>
+
+                <button type="submit" class="botao-principal">
+                    Cadastrar
+                </button>
+            </div>
+        </form>
+    </div>
 </div>
 
 {% endblock %}

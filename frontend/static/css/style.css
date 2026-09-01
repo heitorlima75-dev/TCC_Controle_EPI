@@ -300,6 +300,22 @@ body {
 }
 
 
+.botao-secundario {
+    border: 1px solid #d1d5db;
+    background-color: #ffffff;
+    color: #374151;
+    padding: 11px 18px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 13px;
+}
+
+
+.botao-secundario:hover {
+    background-color: #f3f4f6;
+}
+
+
 /* ==========================================================
    TABELAS
    ========================================================== */
@@ -391,4 +407,168 @@ td {
         padding: 20px;
     }
 
+}
+
+
+.etiqueta {
+    display: inline-flex;
+    align-items: center;
+    padding: 5px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+
+.etiqueta-sucesso {
+    color: #166534;
+    background-color: #dcfce7;
+}
+
+
+.etiqueta-erro {
+    color: #991b1b;
+    background-color: #fee2e2;
+}
+
+
+.etiqueta-alerta {
+    color: #92400e;
+    background-color: #fef3c7;
+}
+
+
+.etiqueta-neutra {
+    color: #4b5563;
+    background-color: #e5e7eb;
+}
+
+
+/* ==========================================================
+   MENSAGENS
+   ========================================================== */
+
+.mensagem {
+    margin-top: 18px;
+    padding: 13px 16px;
+    border-radius: 8px;
+    font-size: 13px;
+}
+
+
+.mensagem-sucesso {
+    color: #166534;
+    background-color: #dcfce7;
+    border: 1px solid #bbf7d0;
+}
+
+
+.mensagem-erro {
+    color: #991b1b;
+    background-color: #fee2e2;
+    border: 1px solid #fecaca;
+}
+
+
+/* ==========================================================
+   MODAL E FORMULÁRIO
+   ========================================================== */
+
+.modal-fundo {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background-color: rgba(17, 24, 39, 0.65);
+}
+
+
+.modal-fundo.modal-visivel {
+    display: flex;
+}
+
+
+.modal {
+    width: min(100%, 520px);
+    max-height: calc(100vh - 40px);
+    overflow-y: auto;
+    background-color: #ffffff;
+    border-radius: 12px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.2);
+}
+
+
+.modal-cabecalho {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 20px;
+    padding: 22px 24px;
+    border-bottom: 1px solid #e5e7eb;
+}
+
+
+.modal-cabecalho h3 {
+    color: #111827;
+    font-size: 18px;
+}
+
+
+.modal-cabecalho p {
+    margin-top: 6px;
+    color: #6b7280;
+    font-size: 13px;
+}
+
+
+.botao-fechar {
+    border: none;
+    background: transparent;
+    color: #6b7280;
+    cursor: pointer;
+    font-size: 28px;
+    line-height: 1;
+}
+
+
+.formulario {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 24px;
+}
+
+
+.formulario label {
+    margin-top: 8px;
+    color: #374151;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+
+.formulario input {
+    width: 100%;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    padding: 11px 12px;
+    color: #111827;
+    font: inherit;
+}
+
+
+.formulario input:focus {
+    border-color: #2563eb;
+    outline: 3px solid rgba(37, 99, 235, 0.14);
+}
+
+
+.formulario-acoes {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 18px;
 }

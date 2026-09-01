@@ -9,7 +9,7 @@ Projeto de TCC desenvolvido para realizar **controle de acesso de colaboradores*
 - Flask para aplicação web e dashboard;
 - MQTT + ESP32 para sinalização e acionamentos físicos.
 
-> Estado atual: a base de banco de dados, cadastro de colaboradores, geração/leitura de QR Code, câmera e registros de acesso está sendo organizada e validada antes da continuidade do frontend e da integração completa com YOLO/ESP32.
+> Estado atual: a base de banco de dados, cartões de acesso, geração/leitura de QR Code e registros de acesso está implementada. O frontend Flask já lista colaboradores reais e permite cadastrar Nome, Setor e Função pelo modal "+ Novo colaborador".
 
 ---
 
@@ -70,7 +70,7 @@ TCC_Controle_EPI/
 │       ├── teste_qrcode_imagem.py
 │       ├── teste_registro_acesso.py
 │       ├── teste_tabelas.py
-│       ├── teste_dashboard.py
+│       ├── teste_cartao_acesso.py
 │       └── teste_paginas.py
 │
 ├── frontend/
@@ -97,6 +97,7 @@ TCC_Controle_EPI/
 │       └── .gitkeep
 │
 ├── .gitignore
+├── .env.example
 ├── executar.py
 ├── README.md
 └── requirements.txt
@@ -261,7 +262,13 @@ psql -U postgres -d controle_epi -f backend/database/controle_epi.sql
 
 # 8. Criar o arquivo `.env`
 
-Na raiz do projeto, crie:
+Na raiz do projeto, copie o arquivo de exemplo:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+O arquivo criado terá esta estrutura:
 
 ```text
 .env
@@ -270,30 +277,12 @@ Na raiz do projeto, crie:
 Estrutura:
 
 ```env
-# =========================
-# BANCO DE DADOS
-# =========================
-
 DB_MODE=local
 
 DATABASE_URL_LOCAL=postgresql://postgres:SUA_SENHA@localhost:5432/controle_epi
-
-# Será utilizado futuramente quando o projeto migrar para o Neon.
 DATABASE_URL_NEON=
 
-# =========================
-# CÂMERA
-# =========================
-
 CAMERA_INDEX=0
-
-# =========================
-# MQTT
-# =========================
-
-MQTT_BROKER=test.mosquitto.org
-MQTT_PORT=1883
-MQTT_TOPIC=senai/controle_epi
 ```
 
 Troque:
@@ -482,11 +471,7 @@ Execute:
 python -m backend.tests.teste_paginas
 ```
 
-Depois:
-
-```powershell
-python -m backend.tests.teste_dashboard
-```
+Esse teste valida as páginas, a listagem de colaboradores e o envio do formulário do modal sem inserir dados reais no PostgreSQL.
 
 ---
 
@@ -757,19 +742,25 @@ Já trabalhado/validado:
 - PostgreSQL local;
 - conexão Python → PostgreSQL;
 - tabelas do sistema;
-- cadastro de colaboradores;
+- matrícula automática de colaboradores;
+- separação entre colaborador e cartão de acesso;
+- cadastro de colaboradores com cartão válido;
+- cancelamento e substituição de cartão perdido;
 - geração de QR Code;
 - leitura de QR Code por imagem;
 - leitura do QR Code utilizando webcam;
 - validação de colaborador pelo QR Code;
 - integração QR Code + câmera + banco;
 - registro de acesso;
-- estrutura inicial do Flask e frontend;
+- frontend Flask conectado à listagem de colaboradores;
+- cadastro pelo modal "+ Novo colaborador";
 - organização dos testes.
 
 Próximas etapas principais:
 
-- revisão final dos módulos atuais;
+- visualizar o QR Code pelo frontend;
+- invalidar e emitir cartões pelo frontend;
+- exibir acessos e indicadores reais no dashboard;
 - integração do YOLO;
 - detecção de capacete e óculos;
 - regra definitiva de liberação/negação;

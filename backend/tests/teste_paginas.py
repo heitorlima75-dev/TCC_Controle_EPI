@@ -1,36 +1,139 @@
+from unittest.mock import patch
+
 from backend.app.web import criar_app
 
 
+COLABORADOR_EXEMPLO = {
+    "id": 1,
+    "nome": "Colaborador Web",
+    "matricula": "COL-000001",
+    "setor": "Automação",
+    "funcao": "Técnico",
+    "ativo": True,
+    "criado_em": None,
+    "cartao_id": 1,
+    "codigo_qr": "EPI-TESTE-WEB",
+    "status_cartao": "VALIDO",
+    "cartao_criado_em": None,
+    "invalidado_em": None,
+    "motivo_invalidacao": None,
+}
+
+
 def testar_paginas():
-    """Testa se as páginas principais do sistema estão funcionando."""
+    """Testa as páginas sem depender de um PostgreSQL ativo."""
 
     app = criar_app()
-
     app.config["TESTING"] = True
-
     cliente = app.test_client()
 
-    paginas = {
-        "/": b"Dashboard",
-        "/colaboradores": b"Colaboradores",
-        "/acessos": b"Registros de Acesso",
-    }
+    with patch(
+        "backend.app.web.listar_colaboradores_com_cartao",
+        return_value=[COLABORADOR_EXEMPLO],
+    ):
+        paginas = {
+            "/": b"Dashboard",
+            "/colaboradores": b"Colaboradores",
+            "/acessos": b"Registros de Acesso",
+        }
 
-    for rota, texto_esperado in paginas.items():
+        for rota, texto_esperado in paginas.items():
+            resposta = cliente.get(rota)
 
-        resposta = cliente.get(rota)
+            assert resposta.status_code == 200
+            assert texto_esperado in resposta.data
 
-        assert resposta.status_code == 200
-        assert texto_esperado in resposta.data
+            print(f"{rota} funcionando (HTTP {resposta.status_code})")
 
-        print(
-            f"✅ {rota} funcionando "
-            f"(HTTP {resposta.status_code})"
-        )
+        resposta_colaboradores = cliente.get("/colaboradores")
+
+        assert b"Colaborador Web" in resposta_colaboradores.data
+        assert b"COL-000001" in resposta_colaboradores.data
+        assert b"VALIDO" in resposta_colaboradores.data
 
     print("\nTESTE APROVADO")
-    print("Todas as páginas principais estão funcionando.")
+    print("Páginas e listagem de colaboradores funcionando.")
+
+
+def testar_cadastro_pelo_frontend():
+    """Testa o POST do modal sem gravar dados reais no banco."""
+
+    app = criar_app()
+    app.config["TESTING"] = True
+    cliente = app.test_client()
+
+    resultado_cadastro = {
+        "colaborador": COLABORADOR_EXEMPLO,
+        "cartao": {
+            "id": 1,
+            "colaborador_id": 1,
+            "codigo_qr": "EPI-TESTE-WEB",
+            "status": "VALIDO",
+        },
+        "caminho_qrcode": "storage/qrcodes/qr_COL-000001.png",
+    }
+
+    with patch(
+        "backend.app.web.cadastrar_colaborador_com_qrcode",
+        return_value=resultado_cadastro,
+    ) as cadastrar_mock, patch(
+        "backend.app.web.listar_colaboradores_com_cartao",
+        return_value=[COLABORADOR_EXEMPLO],
+    ):
+        resposta = cliente.post(
+            "/colaboradores",
+            data={
+                "nome": "Colaborador Web",
+                "setor": "Automação",
+                "funcao": "Técnico",
+            },
+            follow_redirects=True,
+        )
+
+    assert resposta.status_code == 200
+    assert b"COL-000001" in resposta.data
+    assert b"cadastrado com sucesso" in resposta.data
+
+    cadastrar_mock.assert_called_once_with(
+        nome="Colaborador Web",
+        setor="Automação",
+        funcao="Técnico",
+    )
+
+    print("Cadastro pelo modal funcionando.")
+
+
+def testar_validacao_do_formulario():
+    """Confirma que erros de validação aparecem no próprio modal."""
+
+    app = criar_app()
+    app.config["TESTING"] = True
+    cliente = app.test_client()
+
+    with patch(
+        "backend.app.web.cadastrar_colaborador_com_qrcode",
+        side_effect=ValueError("O nome não pode estar vazio."),
+    ), patch(
+        "backend.app.web.listar_colaboradores_com_cartao",
+        return_value=[],
+    ):
+        resposta = cliente.post(
+            "/colaboradores",
+            data={
+                "nome": "",
+                "setor": "Automação",
+                "funcao": "Técnico",
+            },
+        )
+
+    assert resposta.status_code == 200
+    assert b"O nome n\xc3\xa3o pode estar vazio." in resposta.data
+    assert b"modal-visivel" in resposta.data
+
+    print("Validação do formulário funcionando.")
 
 
 if __name__ == "__main__":
     testar_paginas()
+    testar_cadastro_pelo_frontend()
+    testar_validacao_do_formulario()

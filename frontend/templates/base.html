@@ -18,6 +18,11 @@
         rel="stylesheet"
         href="{{ url_for('static', filename='css/style.css') }}"
     >
+
+    <script
+        src="{{ url_for('static', filename='js/dashboard.js') }}"
+        defer
+    ></script>
 </head>
 
 <body>
@@ -31,15 +36,15 @@
 
         <nav class="menu">
 
-            <a href="/">
+            <a href="{{ url_for('dashboard') }}">
                 Dashboard
             </a>
 
-            <a href="/colaboradores">
+            <a href="{{ url_for('colaboradores') }}">
                 Colaboradores
             </a>
 
-            <a href="/acessos">
+            <a href="{{ url_for('acessos') }}">
                 Acessos
             </a>
 

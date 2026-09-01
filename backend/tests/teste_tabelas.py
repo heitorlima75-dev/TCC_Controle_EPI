@@ -3,6 +3,7 @@ from backend.app.banco import conectar
 
 TABELAS_ESPERADAS = {
     "colaboradores",
+    "cartoes_acesso",
     "registros_acesso",
 }
 

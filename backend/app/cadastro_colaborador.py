@@ -77,6 +77,15 @@ def cadastrar_colaborador_com_qrcode(
     # TRATAMENTO DOS DADOS
     # ========================================================
 
+    if nome is None:
+        nome = ""
+
+    if setor is None:
+        setor = ""
+
+    if funcao is None:
+        funcao = ""
+
     nome = str(nome).strip()
     setor = str(setor).strip()
     funcao = str(funcao).strip()
@@ -98,6 +107,21 @@ def cadastrar_colaborador_com_qrcode(
     if not funcao:
         raise ValueError(
             "A função não pode estar vazia."
+        )
+
+    if len(nome) > 120:
+        raise ValueError(
+            "O nome deve ter no máximo 120 caracteres."
+        )
+
+    if len(setor) > 80:
+        raise ValueError(
+            "O setor deve ter no máximo 80 caracteres."
+        )
+
+    if len(funcao) > 80:
+        raise ValueError(
+            "A função deve ter no máximo 80 caracteres."
         )
 
     colaborador = None

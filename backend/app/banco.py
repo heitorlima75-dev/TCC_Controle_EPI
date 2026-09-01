@@ -64,6 +64,28 @@ def cadastrar_colaborador(
         dict com os dados do colaborador.
     """
 
+    if nome is None or not str(nome).strip():
+        raise ValueError("O nome não pode estar vazio.")
+
+    if setor is None or not str(setor).strip():
+        raise ValueError("O setor não pode estar vazio.")
+
+    if funcao is None or not str(funcao).strip():
+        raise ValueError("A função não pode estar vazia.")
+
+    nome = str(nome).strip()
+    setor = str(setor).strip()
+    funcao = str(funcao).strip()
+
+    if len(nome) > 120:
+        raise ValueError("O nome deve ter no máximo 120 caracteres.")
+
+    if len(setor) > 80:
+        raise ValueError("O setor deve ter no máximo 80 caracteres.")
+
+    if len(funcao) > 80:
+        raise ValueError("A função deve ter no máximo 80 caracteres.")
+
     conexao = conectar()
 
     try:
@@ -389,6 +411,11 @@ def emitir_cartao(
     por colaborador.
     """
 
+    if codigo_qr is None:
+        raise ValueError(
+            "O código QR não pode estar vazio."
+        )
+
     codigo_qr = str(codigo_qr).strip()
 
     if not codigo_qr:
@@ -506,6 +533,9 @@ def buscar_cartao_por_qr(codigo_qr):
     Isso permite identificar se um cartão
     perdido ou invalidado foi apresentado.
     """
+
+    if codigo_qr is None:
+        return None
 
     codigo_qr = str(codigo_qr).strip()
 
@@ -652,6 +682,11 @@ def invalidar_cartao(
     motivo,
 ):
     """Cancela um cartão de acesso."""
+
+    if motivo is None:
+        raise ValueError(
+            "Informe o motivo da invalidação."
+        )
 
     motivo = str(motivo).strip()
 

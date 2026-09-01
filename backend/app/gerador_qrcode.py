@@ -18,6 +18,9 @@ def gerar_codigo_qr():
 def preparar_matricula_para_arquivo(matricula):
     """Remove caracteres inadequados do nome do arquivo."""
 
+    if matricula is None:
+        raise ValueError("A matrícula não pode estar vazia.")
+
     matricula = str(matricula).strip()
 
     if not matricula:
@@ -28,6 +31,9 @@ def preparar_matricula_para_arquivo(matricula):
 
 def gerar_imagem_qrcode(codigo_qr, matricula):
     """Gera a imagem PNG do QR Code de um colaborador."""
+
+    if codigo_qr is None:
+        raise ValueError("O código do QR Code não pode estar vazio.")
 
     codigo_qr = str(codigo_qr).strip()
 

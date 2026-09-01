@@ -1,63 +1,84 @@
+from pathlib import Path
+
 from backend.app.banco import (
     buscar_colaborador_por_matricula,
     buscar_colaborador_por_qr,
-    cadastrar_colaborador,
     conectar,
+)
+from backend.app.cadastro_colaborador import (
+    cadastrar_colaborador_com_qrcode,
 )
 
 
-MATRICULA_TESTE = "FUNCAO-TESTE-001"
-QR_TESTE = "QR-FUNCAO-TESTE-001"
-
-
-def limpar_dados_teste():
+def limpar_dados_teste(colaborador_id, caminho_qrcode=None):
     conexao = conectar()
 
     try:
         with conexao.cursor() as cursor:
             cursor.execute(
-                """
-                DELETE FROM colaboradores
-                WHERE matricula = %s;
-                """,
-                (MATRICULA_TESTE,),
+                "DELETE FROM registros_acesso WHERE colaborador_id = %s;",
+                (colaborador_id,),
+            )
+            cursor.execute(
+                "DELETE FROM cartoes_acesso WHERE colaborador_id = %s;",
+                (colaborador_id,),
+            )
+            cursor.execute(
+                "DELETE FROM colaboradores WHERE id = %s;",
+                (colaborador_id,),
             )
 
         conexao.commit()
 
+    except Exception:
+        conexao.rollback()
+        raise
+
     finally:
         conexao.close()
 
+    if caminho_qrcode is not None and caminho_qrcode.exists():
+        caminho_qrcode.unlink()
+
 
 def testar_funcoes_colaborador():
-    limpar_dados_teste()
+    colaborador_id = None
+    caminho_qrcode = None
 
     try:
-        cadastrado = cadastrar_colaborador(
+        resultado = cadastrar_colaborador_com_qrcode(
             nome="Colaborador Função Teste",
-            matricula=MATRICULA_TESTE,
             setor="Automação",
             funcao="Técnico de Automação",
-            codigo_qr=QR_TESTE,
         )
 
-        assert cadastrado["matricula"] == MATRICULA_TESTE
-        assert cadastrado["ativo"] is True
+        colaborador = resultado["colaborador"]
+        cartao = resultado["cartao"]
+        caminho_qrcode = Path(resultado["caminho_qrcode"])
+        colaborador_id = colaborador["id"]
+
+        assert colaborador["matricula"].startswith("COL-")
+        assert colaborador["ativo"] is True
+        assert cartao["status"] == "VALIDO"
 
         encontrado_matricula = buscar_colaborador_por_matricula(
-            MATRICULA_TESTE
+            colaborador["matricula"]
         )
 
         assert encontrado_matricula is not None
+        assert encontrado_matricula["id"] == colaborador_id
         assert encontrado_matricula["nome"] == "Colaborador Função Teste"
 
-        encontrado_qr = buscar_colaborador_por_qr(QR_TESTE)
+        encontrado_qr = buscar_colaborador_por_qr(cartao["codigo_qr"])
 
         assert encontrado_qr is not None
-        assert encontrado_qr["codigo_qr"] == QR_TESTE
+        assert encontrado_qr["id"] == colaborador_id
+        assert encontrado_qr["cartao_id"] == cartao["id"]
+        assert encontrado_qr["status_cartao"] == "VALIDO"
 
         print("\nTESTE APROVADO")
-        print("As funções de cadastro e consulta funcionaram.")
+        print("Matrícula automática funcionando.")
+        print("Cadastro, cartão e consultas funcionando.")
 
     except Exception as erro:
         print("\nTESTE REPROVADO")
@@ -65,9 +86,9 @@ def testar_funcoes_colaborador():
         raise
 
     finally:
-        limpar_dados_teste()
-        print("Os dados de teste foram removidos.")
-        print("Conexão encerrada.")
+        if colaborador_id is not None:
+            limpar_dados_teste(colaborador_id, caminho_qrcode)
+            print("Dados e imagem de teste removidos.")
 
 
 if __name__ == "__main__":

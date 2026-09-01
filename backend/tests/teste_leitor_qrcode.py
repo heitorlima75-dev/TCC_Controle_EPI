@@ -4,102 +4,91 @@ import cv2
 import numpy as np
 import qrcode
 
-from backend.app.banco import cadastrar_colaborador, conectar
+from backend.app.banco import conectar
+from backend.app.cadastro_colaborador import (
+    cadastrar_colaborador_com_qrcode,
+)
 from backend.app.leitor_qrcode import identificar_colaborador_no_frame
 
 
 PASTA_PROJETO = Path(__file__).resolve().parents[2]
 PASTA_QRCODES = PASTA_PROJETO / "storage" / "qrcodes"
 
-MATRICULA_TESTE = "LEITOR-QR-TESTE-001"
-CODIGO_VALIDO = "QR-LEITOR-VALIDO-001"
 CODIGO_INVALIDO = "QR-LEITOR-INVALIDO-001"
-
-CAMINHO_VALIDO = PASTA_QRCODES / "teste_leitor_valido.png"
 CAMINHO_INVALIDO = PASTA_QRCODES / "teste_leitor_invalido.png"
 
 
-def limpar_dados_teste():
+def limpar_dados_teste(colaborador_id, caminho_valido=None):
     conexao = conectar()
 
     try:
         with conexao.cursor() as cursor:
             cursor.execute(
-                """
-                DELETE FROM registros_acesso
-                WHERE colaborador_id IN (
-                    SELECT id
-                    FROM colaboradores
-                    WHERE matricula = %s
-                );
-                """,
-                (MATRICULA_TESTE,),
+                "DELETE FROM registros_acesso WHERE colaborador_id = %s;",
+                (colaborador_id,),
             )
-
             cursor.execute(
-                """
-                DELETE FROM colaboradores
-                WHERE matricula = %s;
-                """,
-                (MATRICULA_TESTE,),
+                "DELETE FROM cartoes_acesso WHERE colaborador_id = %s;",
+                (colaborador_id,),
+            )
+            cursor.execute(
+                "DELETE FROM colaboradores WHERE id = %s;",
+                (colaborador_id,),
             )
 
         conexao.commit()
 
+    except Exception:
+        conexao.rollback()
+        raise
+
     finally:
         conexao.close()
 
-    for caminho in (CAMINHO_VALIDO, CAMINHO_INVALIDO):
-        if caminho.exists():
+    for caminho in (caminho_valido, CAMINHO_INVALIDO):
+        if caminho is not None and caminho.exists():
             caminho.unlink()
 
 
 def testar_leitor_qrcode():
-    limpar_dados_teste()
+    colaborador_id = None
+    caminho_valido = None
 
     try:
-        CAMINHO_VALIDO.parent.mkdir(parents=True, exist_ok=True)
-
-        qrcode.make(CODIGO_VALIDO).save(CAMINHO_VALIDO)
+        PASTA_QRCODES.mkdir(parents=True, exist_ok=True)
         qrcode.make(CODIGO_INVALIDO).save(CAMINHO_INVALIDO)
 
-        cadastrar_colaborador(
+        resultado_cadastro = cadastrar_colaborador_com_qrcode(
             nome="Teste Leitor QR",
-            matricula=MATRICULA_TESTE,
             setor="Automação",
             funcao="Técnico",
-            codigo_qr=CODIGO_VALIDO,
         )
 
-        # Teste com QR Code cadastrado
-        frame_valido = cv2.imread(str(CAMINHO_VALIDO))
+        colaborador = resultado_cadastro["colaborador"]
+        cartao = resultado_cadastro["cartao"]
+        caminho_valido = Path(resultado_cadastro["caminho_qrcode"])
+        colaborador_id = colaborador["id"]
+
+        frame_valido = cv2.imread(str(caminho_valido))
         resultado_valido = identificar_colaborador_no_frame(frame_valido)
 
         assert resultado_valido["status"] == "IDENTIFICADO"
-        assert resultado_valido["codigo_qr"] == CODIGO_VALIDO
+        assert resultado_valido["codigo_qr"] == cartao["codigo_qr"]
         assert resultado_valido["colaborador"] is not None
+        assert resultado_valido["colaborador"]["id"] == colaborador_id
         assert (
             resultado_valido["colaborador"]["matricula"]
-            == MATRICULA_TESTE
+            == colaborador["matricula"]
         )
 
-        # Teste com QR Code não cadastrado
         frame_invalido = cv2.imread(str(CAMINHO_INVALIDO))
-        resultado_invalido = identificar_colaborador_no_frame(
-            frame_invalido
-        )
+        resultado_invalido = identificar_colaborador_no_frame(frame_invalido)
 
         assert resultado_invalido["status"] == "NAO_CADASTRADO"
         assert resultado_invalido["codigo_qr"] == CODIGO_INVALIDO
         assert resultado_invalido["colaborador"] is None
 
-        # Teste com imagem sem QR Code
-        frame_sem_qr = np.full(
-            (400, 400, 3),
-            255,
-            dtype=np.uint8,
-        )
-
+        frame_sem_qr = np.full((400, 400, 3), 255, dtype=np.uint8)
         resultado_sem_qr = identificar_colaborador_no_frame(frame_sem_qr)
 
         assert resultado_sem_qr["status"] == "AGUARDANDO_QR"
@@ -107,7 +96,7 @@ def testar_leitor_qrcode():
         assert resultado_sem_qr["colaborador"] is None
 
         print("\nTESTE APROVADO")
-        print("QR Code cadastrado: colaborador identificado.")
+        print("QR Code válido: colaborador identificado.")
         print("QR Code desconhecido: colaborador não localizado.")
         print("Imagem sem QR Code: sistema aguardando.")
 
@@ -117,7 +106,11 @@ def testar_leitor_qrcode():
         raise
 
     finally:
-        limpar_dados_teste()
+        if colaborador_id is not None:
+            limpar_dados_teste(colaborador_id, caminho_valido)
+        elif CAMINHO_INVALIDO.exists():
+            CAMINHO_INVALIDO.unlink()
+
         print("Dados e imagens temporárias removidos.")
 
 
