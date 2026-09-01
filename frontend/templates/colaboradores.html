@@ -18,7 +18,6 @@ Colaboradores
     <div class="painel-cabecalho">
 
         <div>
-
             <h3>
                 Colaboradores cadastrados
             </h3>
@@ -27,9 +26,7 @@ Colaboradores
                 Gerencie os colaboradores autorizados
                 a utilizar o sistema.
             </p>
-
         </div>
-
 
         <button
             type="button"
@@ -47,7 +44,6 @@ Colaboradores
         <table>
 
             <thead>
-
                 <tr>
                     <th>Nome</th>
                     <th>Matrícula</th>
@@ -55,8 +51,8 @@ Colaboradores
                     <th>Função</th>
                     <th>Funcionário</th>
                     <th>Cartão</th>
+                    <th>Ações</th>
                 </tr>
-
             </thead>
 
 
@@ -66,23 +62,56 @@ Colaboradores
 
                     <tr>
                         <td>{{ colaborador.nome }}</td>
+
                         <td>{{ colaborador.matricula }}</td>
+
                         <td>{{ colaborador.setor }}</td>
+
                         <td>{{ colaborador.funcao }}</td>
+
                         <td>
-                            <span class="etiqueta {{ 'etiqueta-sucesso' if colaborador.ativo else 'etiqueta-erro' }}">
+                            <span
+                                class="etiqueta {{ 'etiqueta-sucesso' if colaborador.ativo else 'etiqueta-erro' }}"
+                            >
                                 {{ "ATIVO" if colaborador.ativo else "INATIVO" }}
                             </span>
                         </td>
+
                         <td>
                             {% if colaborador.status_cartao %}
-                                <span class="etiqueta {{ 'etiqueta-sucesso' if colaborador.status_cartao == 'VALIDO' else 'etiqueta-alerta' }}">
+
+                                <span
+                                    class="etiqueta {{ 'etiqueta-sucesso' if colaborador.status_cartao == 'VALIDO' else 'etiqueta-alerta' }}"
+                                >
                                     {{ colaborador.status_cartao }}
                                 </span>
+
                             {% else %}
+
                                 <span class="etiqueta etiqueta-neutra">
                                     SEM CARTÃO
                                 </span>
+
+                            {% endif %}
+                        </td>
+
+                        <td>
+                            {% if colaborador.ativo and colaborador.status_cartao == 'VALIDO' %}
+
+                                <a
+                                    class="botao-secundario link-botao"
+                                    href="{{ url_for('visualizar_qrcode', colaborador_id=colaborador.id) }}"
+                                    aria-label="Visualizar QR Code de {{ colaborador.nome }}"
+                                >
+                                    Visualizar QR Code
+                                </a>
+
+                            {% else %}
+
+                                <span class="qr-indisponivel">
+                                    QR indisponível
+                                </span>
+
                             {% endif %}
                         </td>
                     </tr>
@@ -90,7 +119,7 @@ Colaboradores
                 {% else %}
 
                     <tr>
-                        <td colspan="6" class="sem-dados">
+                        <td colspan="7" class="sem-dados">
                             Nenhum colaborador encontrado.
                         </td>
                     </tr>
@@ -107,16 +136,20 @@ Colaboradores
 
 
 {% if mensagem %}
+
     <div class="mensagem mensagem-sucesso" role="status">
         {{ mensagem }}
     </div>
+
 {% endif %}
 
 
 {% if erro %}
+
     <div class="mensagem mensagem-erro" role="alert">
         {{ erro }}
     </div>
+
 {% endif %}
 
 
@@ -131,11 +164,14 @@ Colaboradores
         aria-modal="true"
         aria-labelledby="titulo-novo-colaborador"
     >
+
         <div class="modal-cabecalho">
+
             <div>
                 <h3 id="titulo-novo-colaborador">
                     Novo colaborador
                 </h3>
+
                 <p>
                     A matrícula e o QR Code serão gerados automaticamente.
                 </p>
@@ -149,10 +185,14 @@ Colaboradores
             >
                 &times;
             </button>
+
         </div>
 
+
         <form method="post" class="formulario">
+
             <label for="nome">Nome</label>
+
             <input
                 type="text"
                 id="nome"
@@ -164,6 +204,7 @@ Colaboradores
             >
 
             <label for="setor">Setor</label>
+
             <input
                 type="text"
                 id="setor"
@@ -174,6 +215,7 @@ Colaboradores
             >
 
             <label for="funcao">Função</label>
+
             <input
                 type="text"
                 id="funcao"
@@ -184,6 +226,7 @@ Colaboradores
             >
 
             <div class="formulario-acoes">
+
                 <button
                     type="button"
                     class="botao-secundario"
@@ -192,11 +235,17 @@ Colaboradores
                     Cancelar
                 </button>
 
-                <button type="submit" class="botao-principal">
+                <button
+                    type="submit"
+                    class="botao-principal"
+                >
                     Cadastrar
                 </button>
+
             </div>
+
         </form>
+
     </div>
 </div>
 

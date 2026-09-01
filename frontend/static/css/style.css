@@ -572,3 +572,60 @@ td {
     gap: 10px;
     margin-top: 18px;
 }
+/* ==========================================================
+   VISUALIZAÇÃO DO QR CODE
+   ========================================================== */
+
+.link-botao {
+    display: inline-block;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.link-botao:focus-visible {
+    outline: 3px solid #2563eb;
+    outline-offset: 3px;
+}
+
+.qr-indisponivel {
+    color: #6b7280;
+}
+
+.painel-qrcode {
+    max-width: 760px;
+    margin-inline: auto;
+}
+
+.painel-qrcode .painel-cabecalho {
+    flex-wrap: wrap;
+    gap: 16px;
+}
+
+.qrcode-conteudo {
+    padding: 24px;
+    text-align: center;
+    overflow-wrap: anywhere;
+    font-size: 1rem;
+    line-height: 1.5;
+}
+
+.qrcode-conteudo p {
+    margin-top: 10px;
+}
+
+.qrcode-conteudo .etiqueta {
+    margin-top: 16px;
+}
+
+.qrcode-imagem {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    margin: 20px auto;
+    background: #ffffff;
+}
+
+.qrcode-aviso {
+    color: #4b5563;
+    font-size: 0.875rem;
+}

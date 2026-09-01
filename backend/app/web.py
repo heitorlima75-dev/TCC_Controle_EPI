@@ -1,14 +1,23 @@
+from base64 import b64encode
+from io import BytesIO
 from pathlib import Path
+
+import qrcode
 
 from flask import (
     Flask,
+    make_response,
     redirect,
     render_template,
     request,
     url_for,
 )
 
-from backend.app.banco import listar_colaboradores_com_cartao
+from backend.app.banco import (
+    buscar_cartao_valido_por_colaborador,
+    buscar_colaborador_por_id,
+    listar_colaboradores_com_cartao,
+)
 from backend.app.cadastro_colaborador import (
     cadastrar_colaborador_com_qrcode,
 )
@@ -44,6 +53,7 @@ def criar_app():
     @app.route("/colaboradores", methods=["GET", "POST"])
     def colaboradores():
         erro = None
+
         dados_formulario = {
             "nome": "",
             "setor": "",
@@ -79,6 +89,7 @@ def criar_app():
                 app.logger.exception(
                     "Erro ao cadastrar colaborador pelo frontend."
                 )
+
                 erro = (
                     "Não foi possível cadastrar o colaborador. "
                     "Verifique a conexão com o banco de dados."
@@ -91,6 +102,7 @@ def criar_app():
             app.logger.exception(
                 "Erro ao listar colaboradores no frontend."
             )
+
             lista_colaboradores = []
 
             if erro is None:
@@ -103,6 +115,7 @@ def criar_app():
 
         if request.args.get("cadastro") == "sucesso":
             matricula = request.args.get("matricula", "")
+
             mensagem = (
                 f"Colaborador {matricula} cadastrado com sucesso."
                 if matricula
@@ -117,6 +130,88 @@ def criar_app():
             dados_formulario=dados_formulario,
             abrir_modal=bool(erro and request.method == "POST"),
         )
+
+    # ========================================================
+    # VISUALIZAÇÃO DO QR CODE
+    # ========================================================
+
+    @app.get("/colaboradores/<int:colaborador_id>/qrcode")
+    def visualizar_qrcode(colaborador_id):
+        colaborador = None
+        imagem_qrcode = None
+        erro = None
+        status_http = 200
+
+        try:
+            colaborador = buscar_colaborador_por_id(
+                colaborador_id
+            )
+
+            if colaborador is None:
+                erro = "Colaborador não encontrado."
+                status_http = 404
+
+            elif not colaborador["ativo"]:
+                erro = (
+                    "O colaborador está inativo. "
+                    "O QR Code está indisponível."
+                )
+                status_http = 403
+
+            else:
+                cartao = buscar_cartao_valido_por_colaborador(
+                    colaborador_id
+                )
+
+                if cartao is None:
+                    erro = (
+                        "Este colaborador não possui "
+                        "um cartão válido."
+                    )
+                    status_http = 409
+
+                else:
+                    # Reproduz o QR Code já salvo no banco.
+                    # Não cria outro cartão nem altera seu código.
+                    # A imagem é montada apenas em memória.
+                    with BytesIO() as buffer:
+                        qrcode.make(
+                            cartao["codigo_qr"]
+                        ).save(
+                            buffer,
+                            format="PNG",
+                        )
+
+                        imagem_qrcode = b64encode(
+                            buffer.getvalue()
+                        ).decode("ascii")
+
+        except Exception:
+            app.logger.exception(
+                "Erro ao visualizar QR Code do colaborador."
+            )
+
+            erro = (
+                "Não foi possível carregar o QR Code. "
+                "Tente novamente."
+            )
+            status_http = 503
+
+        resposta = make_response(
+            render_template(
+                "qrcode_colaborador.html",
+                colaborador=colaborador,
+                imagem_qrcode=imagem_qrcode,
+                erro=erro,
+            ),
+            status_http,
+        )
+
+        # Evita armazenar a página do cartão em cache.
+        resposta.headers["Cache-Control"] = "no-store, private"
+        resposta.headers["Referrer-Policy"] = "no-referrer"
+
+        return resposta
 
     # ========================================================
     # ACESSOS

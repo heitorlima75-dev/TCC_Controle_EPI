@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+
+{% block title %}
+QR Code do colaborador
+{% endblock %}
+
+{% block page_title %}
+QR Code do colaborador
+{% endblock %}
+
+{% block content %}
+
+<div class="painel painel-qrcode">
+
+    <div class="painel-cabecalho">
+        <h3>Cartão de acesso</h3>
+
+        <a
+            class="botao-secundario link-botao"
+            href="{{ url_for('colaboradores') }}"
+        >
+            Voltar para colaboradores
+        </a>
+    </div>
+
+    <div class="qrcode-conteudo">
+
+        {% if erro %}
+
+            <div class="mensagem mensagem-erro" role="alert">
+                {{ erro }}
+            </div>
+
+        {% else %}
+
+            <h2>{{ colaborador.nome }}</h2>
+
+            <p>
+                Matrícula: {{ colaborador.matricula }}
+            </p>
+
+            <p>
+                {{ colaborador.setor }} · {{ colaborador.funcao }}
+            </p>
+
+            <span class="etiqueta etiqueta-sucesso">
+                CARTÃO VÁLIDO
+            </span>
+
+            <img
+                class="qrcode-imagem"
+                src="data:image/png;base64,{{ imagem_qrcode }}"
+                alt="QR Code de identificação de {{ colaborador.nome }}"
+            >
+
+            <p>
+                Apresente este QR Code à câmera
+                para identificar o colaborador.
+            </p>
+
+            <p class="qrcode-aviso">
+                A identificação não substitui a verificação dos EPIs.
+                Não compartilhe a imagem do cartão com outras pessoas.
+            </p>
+
+        {% endif %}
+
+    </div>
+
+</div>
+
+{% endblock %}
