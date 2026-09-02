@@ -29,6 +29,7 @@ def testar_compatibilidade_orm():
 
     try:
         with engine.connect() as conexao:
+            # Impede alterações durante esta transação.
             conexao.execute(
                 text("SET TRANSACTION READ ONLY")
             )
@@ -89,10 +90,10 @@ def testar_compatibilidade_orm():
             for tabela in sorted(TABELAS_ESPERADAS & existentes):
                 print(f"\nTabela: {tabela}")
 
-                colunas = inspetor.get_columns(
-                    tabela,
-                    schema="public",
-                )
+                # O esquema padrão já foi confirmado como public.
+                # Não informar schema aqui evita o truncamento
+                # da expressão DEFAULT da matrícula pelo inspetor.
+                colunas = inspetor.get_columns(tabela)
 
                 for coluna in colunas:
                     if coluna["name"] in {

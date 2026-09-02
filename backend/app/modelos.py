@@ -25,7 +25,6 @@ class Colaborador(Base):
     """Representa a tabela existente de colaboradores."""
 
     __tablename__ = "colaboradores"
-    __table_args__ = {"schema": "public"}
 
     id: Mapped[int] = mapped_column(
         BigInteger,
@@ -118,8 +117,6 @@ class CartaoAcesso(Base):
             "idx_cartoes_codigo_qr",
             "codigo_qr",
         ),
-
-        {"schema": "public"},
     )
 
     id: Mapped[int] = mapped_column(
@@ -131,7 +128,7 @@ class CartaoAcesso(Base):
     colaborador_id: Mapped[int] = mapped_column(
         BigInteger,
         ForeignKey(
-            "public.colaboradores.id",
+            "colaboradores.id",
             name="fk_cartao_colaborador",
         ),
         nullable=False,
@@ -216,8 +213,6 @@ class RegistroAcesso(Base):
             "idx_registros_data_hora",
             "data_hora",
         ),
-
-        {"schema": "public"},
     )
 
     id: Mapped[int] = mapped_column(
@@ -229,7 +224,7 @@ class RegistroAcesso(Base):
     colaborador_id: Mapped[int | None] = mapped_column(
         BigInteger,
         ForeignKey(
-            "public.colaboradores.id",
+            "colaboradores.id",
             name="fk_registro_colaborador",
         ),
         nullable=True,
@@ -238,7 +233,7 @@ class RegistroAcesso(Base):
     cartao_id: Mapped[int | None] = mapped_column(
         BigInteger,
         ForeignKey(
-            "public.cartoes_acesso.id",
+            "cartoes_acesso.id",
             name="fk_registro_cartao",
         ),
         nullable=True,

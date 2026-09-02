@@ -3,33 +3,26 @@ from pathlib import Path
 
 import psycopg2
 from dotenv import load_dotenv
-from psycopg2.extras import RealDictCursor
+from sqlalchemy import func, select, update
 
-
-# ============================================================
-# CONFIGURAÇÃO
-# ============================================================
 
 PASTA_PROJETO = Path(__file__).resolve().parents[2]
-
 load_dotenv(PASTA_PROJETO / ".env")
 
 
 # ============================================================
-# CONEXÃO
+# CONEXÃO DE COMPATIBILIDADE
 # ============================================================
 
 def conectar():
-    """Cria uma conexão com o PostgreSQL local ou Neon."""
+    """Mantém a conexão psycopg2 usada pelos testes e pela limpeza."""
 
     modo = os.getenv("DB_MODE", "local").strip().lower()
 
     if modo == "local":
         url = os.getenv("DATABASE_URL_LOCAL")
-
     elif modo == "neon":
         url = os.getenv("DATABASE_URL_NEON")
-
     else:
         raise ValueError(
             "DB_MODE inválido. Utilize 'local' ou 'neon'."
@@ -47,22 +40,68 @@ def conectar():
 
 
 # ============================================================
+# FUNÇÕES AUXILIARES
+# ============================================================
+
+def _dados_colaborador(colaborador):
+    """Mantém o formato de retorno esperado pelo sistema."""
+
+    if colaborador is None:
+        return None
+
+    return {
+        "id": colaborador.id,
+        "nome": colaborador.nome,
+        "matricula": colaborador.matricula,
+        "setor": colaborador.setor,
+        "funcao": colaborador.funcao,
+        "ativo": colaborador.ativo,
+        "criado_em": colaborador.criado_em,
+    }
+
+
+def _dados_cartao(cartao):
+    """Converte o cartão em dicionário."""
+
+    if cartao is None:
+        return None
+
+    return {
+        "id": cartao.id,
+        "colaborador_id": cartao.colaborador_id,
+        "codigo_qr": cartao.codigo_qr,
+        "status": cartao.status,
+        "criado_em": cartao.criado_em,
+        "invalidado_em": cartao.invalidado_em,
+        "motivo_invalidacao": cartao.motivo_invalidacao,
+    }
+
+
+def _validar_confianca(valor, nome):
+    """Aceita confiança entre zero e um, ou None."""
+
+    if valor is None:
+        return None
+
+    mensagem = f"A confiança {nome} deve estar entre 0 e 1."
+
+    try:
+        valor = float(valor)
+    except (TypeError, ValueError, OverflowError):
+        raise ValueError(mensagem) from None
+
+    if not 0 <= valor <= 1:
+        raise ValueError(mensagem)
+
+    return valor
+
+
+# ============================================================
 # CADASTRAR COLABORADOR
 # ============================================================
 
-def cadastrar_colaborador(
-    nome,
-    setor,
-    funcao,
-):
-    """
-    Cadastra um colaborador.
-
-    A matrícula é gerada automaticamente pelo PostgreSQL.
-
-    Retorna:
-        dict com os dados do colaborador.
-    """
+def cadastrar_colaborador(nome, setor, funcao):
+    """Cadastra pela ORM; o PostgreSQL gera a matrícula."""
 
     if nome is None or not str(nome).strip():
         raise ValueError("O nome não pode estar vazio.")
@@ -78,57 +117,34 @@ def cadastrar_colaborador(
     funcao = str(funcao).strip()
 
     if len(nome) > 120:
-        raise ValueError("O nome deve ter no máximo 120 caracteres.")
+        raise ValueError(
+            "O nome deve ter no máximo 120 caracteres."
+        )
 
     if len(setor) > 80:
-        raise ValueError("O setor deve ter no máximo 80 caracteres.")
+        raise ValueError(
+            "O setor deve ter no máximo 80 caracteres."
+        )
 
     if len(funcao) > 80:
-        raise ValueError("A função deve ter no máximo 80 caracteres.")
+        raise ValueError(
+            "A função deve ter no máximo 80 caracteres."
+        )
 
-    conexao = conectar()
+    from backend.app.modelos import Colaborador
+    from backend.app.orm import SessaoLocal
 
-    try:
-        with conexao.cursor(
-            cursor_factory=RealDictCursor
-        ) as cursor:
+    with SessaoLocal.begin() as sessao:
+        colaborador = Colaborador(
+            nome=nome,
+            setor=setor,
+            funcao=funcao,
+        )
 
-            cursor.execute(
-                """
-                INSERT INTO colaboradores (
-                    nome,
-                    setor,
-                    funcao
-                )
-                VALUES (%s, %s, %s)
-                RETURNING
-                    id,
-                    nome,
-                    matricula,
-                    setor,
-                    funcao,
-                    ativo,
-                    criado_em;
-                """,
-                (
-                    nome,
-                    setor,
-                    funcao,
-                ),
-            )
+        sessao.add(colaborador)
+        sessao.flush()
 
-            colaborador = cursor.fetchone()
-
-        conexao.commit()
-
-        return dict(colaborador)
-
-    except Exception:
-        conexao.rollback()
-        raise
-
-    finally:
-        conexao.close()
+        return _dados_colaborador(colaborador)
 
 
 # ============================================================
@@ -136,41 +152,21 @@ def cadastrar_colaborador(
 # ============================================================
 
 def buscar_colaborador_por_id(colaborador_id):
-    """Busca um colaborador pelo ID."""
+    """Retorna os dados do colaborador ou None."""
 
-    conexao = conectar()
+    if colaborador_id is None:
+        return None
 
-    try:
-        with conexao.cursor(
-            cursor_factory=RealDictCursor
-        ) as cursor:
+    from backend.app.modelos import Colaborador
+    from backend.app.orm import SessaoLocal
 
-            cursor.execute(
-                """
-                SELECT
-                    id,
-                    nome,
-                    matricula,
-                    setor,
-                    funcao,
-                    ativo,
-                    criado_em
-                FROM colaboradores
-                WHERE id = %s;
-                """,
-                (colaborador_id,),
-            )
-
-            colaborador = cursor.fetchone()
-
-        return (
-            dict(colaborador)
-            if colaborador
-            else None
+    with SessaoLocal() as sessao:
+        colaborador = sessao.get(
+            Colaborador,
+            colaborador_id,
         )
 
-    finally:
-        conexao.close()
+        return _dados_colaborador(colaborador)
 
 
 # ============================================================
@@ -178,41 +174,24 @@ def buscar_colaborador_por_id(colaborador_id):
 # ============================================================
 
 def buscar_colaborador_por_matricula(matricula):
-    """Busca um colaborador pela matrícula."""
+    """Busca pela matrícula, sem alterar seu conteúdo."""
 
-    conexao = conectar()
+    if matricula is None:
+        return None
 
-    try:
-        with conexao.cursor(
-            cursor_factory=RealDictCursor
-        ) as cursor:
+    from backend.app.modelos import Colaborador
+    from backend.app.orm import SessaoLocal
 
-            cursor.execute(
-                """
-                SELECT
-                    id,
-                    nome,
-                    matricula,
-                    setor,
-                    funcao,
-                    ativo,
-                    criado_em
-                FROM colaboradores
-                WHERE matricula = %s;
-                """,
-                (matricula,),
-            )
-
-            colaborador = cursor.fetchone()
-
-        return (
-            dict(colaborador)
-            if colaborador
-            else None
+    with SessaoLocal() as sessao:
+        consulta = select(Colaborador).where(
+            Colaborador.matricula == matricula
         )
 
-    finally:
-        conexao.close()
+        colaborador = sessao.execute(
+            consulta
+        ).scalar_one_or_none()
+
+        return _dados_colaborador(colaborador)
 
 
 # ============================================================
@@ -220,39 +199,24 @@ def buscar_colaborador_por_matricula(matricula):
 # ============================================================
 
 def listar_colaboradores():
-    """Lista todos os colaboradores cadastrados."""
+    """Lista ativos e inativos, ordenados pelo nome."""
 
-    conexao = conectar()
+    from backend.app.modelos import Colaborador
+    from backend.app.orm import SessaoLocal
 
-    try:
-        with conexao.cursor(
-            cursor_factory=RealDictCursor
-        ) as cursor:
+    with SessaoLocal() as sessao:
+        consulta = select(Colaborador).order_by(
+            Colaborador.nome
+        )
 
-            cursor.execute(
-                """
-                SELECT
-                    id,
-                    nome,
-                    matricula,
-                    setor,
-                    funcao,
-                    ativo,
-                    criado_em
-                FROM colaboradores
-                ORDER BY nome;
-                """
-            )
-
-            colaboradores = cursor.fetchall()
+        colaboradores = sessao.execute(
+            consulta
+        ).scalars().all()
 
         return [
-            dict(colaborador)
+            _dados_colaborador(colaborador)
             for colaborador in colaboradores
         ]
-
-    finally:
-        conexao.close()
 
 
 # ============================================================
@@ -260,264 +224,162 @@ def listar_colaboradores():
 # ============================================================
 
 def listar_colaboradores_com_cartao():
-    """
-    Lista todos os colaboradores juntamente com
-    o cartão mais recente de cada um.
+    """Lista colaboradores com o cartão de maior ID, se houver."""
 
-    Permite ao frontend exibir:
-    - dados do colaborador;
-    - status do colaborador;
-    - cartão;
-    - status do cartão;
-    - motivo da invalidação.
-    """
+    from backend.app.modelos import CartaoAcesso, Colaborador
+    from backend.app.orm import SessaoLocal
 
-    conexao = conectar()
-
-    try:
-        with conexao.cursor(
-            cursor_factory=RealDictCursor
-        ) as cursor:
-
-            cursor.execute(
-                """
-                SELECT
-                    c.id,
-                    c.nome,
-                    c.matricula,
-                    c.setor,
-                    c.funcao,
-                    c.ativo,
-                    c.criado_em,
-
-                    ca.id AS cartao_id,
-                    ca.codigo_qr,
-                    ca.status AS status_cartao,
-                    ca.criado_em AS cartao_criado_em,
-                    ca.invalidado_em,
-                    ca.motivo_invalidacao
-
-                FROM colaboradores AS c
-
-                LEFT JOIN LATERAL (
-                    SELECT
-                        id,
-                        codigo_qr,
-                        status,
-                        criado_em,
-                        invalidado_em,
-                        motivo_invalidacao
-
-                    FROM cartoes_acesso
-
-                    WHERE colaborador_id = c.id
-
-                    ORDER BY id DESC
-
-                    LIMIT 1
-                ) AS ca
-                    ON TRUE
-
-                ORDER BY c.nome;
-                """
+    with SessaoLocal() as sessao:
+        ultimo_cartao_id = (
+            select(CartaoAcesso.id)
+            .where(
+                CartaoAcesso.colaborador_id == Colaborador.id
             )
+            .order_by(CartaoAcesso.id.desc())
+            .limit(1)
+            .correlate(Colaborador)
+            .scalar_subquery()
+        )
 
-            colaboradores = cursor.fetchall()
+        consulta = (
+            select(
+                Colaborador.id,
+                Colaborador.nome,
+                Colaborador.matricula,
+                Colaborador.setor,
+                Colaborador.funcao,
+                Colaborador.ativo,
+                Colaborador.criado_em,
+                CartaoAcesso.id.label("cartao_id"),
+                CartaoAcesso.codigo_qr,
+                CartaoAcesso.status.label("status_cartao"),
+                CartaoAcesso.criado_em.label(
+                    "cartao_criado_em"
+                ),
+                CartaoAcesso.invalidado_em,
+                CartaoAcesso.motivo_invalidacao,
+            )
+            .select_from(Colaborador)
+            .outerjoin(
+                CartaoAcesso,
+                CartaoAcesso.id == ultimo_cartao_id,
+            )
+            .order_by(Colaborador.nome)
+        )
+
+        resultados = sessao.execute(
+            consulta
+        ).mappings().all()
 
         return [
-            dict(colaborador)
-            for colaborador in colaboradores
+            dict(linha)
+            for linha in resultados
         ]
-
-    finally:
-        conexao.close()
 
 
 # ============================================================
 # ALTERAR STATUS DO COLABORADOR
 # ============================================================
 
-def definir_status_colaborador(
-    colaborador_id,
-    ativo,
-):
-    """Ativa ou desativa um colaborador."""
+def definir_status_colaborador(colaborador_id, ativo):
+    """Ativa ou desativa sem apagar o colaborador ou seus cartões."""
 
     if not isinstance(ativo, bool):
         raise ValueError(
             "O status do colaborador deve ser True ou False."
         )
 
-    conexao = conectar()
+    from backend.app.modelos import Colaborador
+    from backend.app.orm import SessaoLocal
 
-    try:
-        with conexao.cursor(
-            cursor_factory=RealDictCursor
-        ) as cursor:
+    with SessaoLocal.begin() as sessao:
+        comando = (
+            update(Colaborador)
+            .where(Colaborador.id == colaborador_id)
+            .values(ativo=ativo)
+            .returning(Colaborador)
+        )
 
-            cursor.execute(
-                """
-                UPDATE colaboradores
-                SET ativo = %s
-                WHERE id = %s
-                RETURNING
-                    id,
-                    nome,
-                    matricula,
-                    setor,
-                    funcao,
-                    ativo,
-                    criado_em;
-                """,
-                (
-                    ativo,
-                    colaborador_id,
-                ),
-            )
-
-            colaborador = cursor.fetchone()
+        colaborador = sessao.execute(
+            comando
+        ).scalar_one_or_none()
 
         if colaborador is None:
-            conexao.rollback()
-
             raise ValueError(
                 "Colaborador não encontrado."
             )
 
-        conexao.commit()
-
-        return dict(colaborador)
-
-    except Exception:
-        conexao.rollback()
-        raise
-
-    finally:
-        conexao.close()
+        return _dados_colaborador(colaborador)
 
 
 # ============================================================
 # EMITIR CARTÃO
 # ============================================================
 
-def emitir_cartao(
-    colaborador_id,
-    codigo_qr,
-):
-    """
-    Emite um novo cartão para um colaborador.
+def emitir_cartao(colaborador_id, codigo_qr):
+    """Emite cartão para colaborador ativo e sem cartão válido."""
 
-    O banco permite apenas um cartão VÁLIDO
-    por colaborador.
-    """
-
-    if codigo_qr is None:
+    if codigo_qr is None or not str(codigo_qr).strip():
         raise ValueError(
             "O código QR não pode estar vazio."
         )
 
     codigo_qr = str(codigo_qr).strip()
 
-    if not codigo_qr:
+    if len(codigo_qr) > 100:
         raise ValueError(
-            "O código QR não pode estar vazio."
+            "O código QR deve ter no máximo 100 caracteres."
         )
 
-    conexao = conectar()
+    from backend.app.modelos import CartaoAcesso, Colaborador
+    from backend.app.orm import SessaoLocal
 
-    try:
-        with conexao.cursor(
-            cursor_factory=RealDictCursor
-        ) as cursor:
+    with SessaoLocal.begin() as sessao:
+        # Serializa emissões simultâneas para o mesmo colaborador.
+        consulta = (
+            select(Colaborador)
+            .where(Colaborador.id == colaborador_id)
+            .with_for_update()
+        )
 
-            # ------------------------------------------------
-            # VERIFICA COLABORADOR
-            # ------------------------------------------------
+        colaborador = sessao.execute(
+            consulta
+        ).scalar_one_or_none()
 
-            cursor.execute(
-                """
-                SELECT
-                    id,
-                    ativo
-                FROM colaboradores
-                WHERE id = %s;
-                """,
-                (colaborador_id,),
+        if colaborador is None:
+            raise ValueError(
+                "Colaborador não encontrado."
             )
 
-            colaborador = cursor.fetchone()
-
-            if colaborador is None:
-                raise ValueError(
-                    "Colaborador não encontrado."
-                )
-
-            if not colaborador["ativo"]:
-                raise ValueError(
-                    "Não é possível emitir cartão "
-                    "para um colaborador inativo."
-                )
-
-            # ------------------------------------------------
-            # VERIFICA SE JÁ EXISTE CARTÃO VÁLIDO
-            # ------------------------------------------------
-
-            cursor.execute(
-                """
-                SELECT id
-                FROM cartoes_acesso
-                WHERE colaborador_id = %s
-                  AND status = 'VALIDO';
-                """,
-                (colaborador_id,),
+        if not colaborador.ativo:
+            raise ValueError(
+                "Não é possível emitir cartão "
+                "para um colaborador inativo."
             )
 
-            cartao_existente = cursor.fetchone()
+        consulta_cartao = select(CartaoAcesso.id).where(
+            CartaoAcesso.colaborador_id == colaborador_id,
+            CartaoAcesso.status == "VALIDO",
+        )
 
-            if cartao_existente:
-                raise ValueError(
-                    "O colaborador já possui "
-                    "um cartão válido."
-                )
+        cartao_existente = sessao.execute(
+            consulta_cartao
+        ).scalar_one_or_none()
 
-            # ------------------------------------------------
-            # CRIA NOVO CARTÃO
-            # ------------------------------------------------
-
-            cursor.execute(
-                """
-                INSERT INTO cartoes_acesso (
-                    colaborador_id,
-                    codigo_qr
-                )
-                VALUES (%s, %s)
-                RETURNING
-                    id,
-                    colaborador_id,
-                    codigo_qr,
-                    status,
-                    criado_em,
-                    invalidado_em,
-                    motivo_invalidacao;
-                """,
-                (
-                    colaborador_id,
-                    codigo_qr,
-                ),
+        if cartao_existente is not None:
+            raise ValueError(
+                "O colaborador já possui um cartão válido."
             )
 
-            cartao = cursor.fetchone()
+        cartao = CartaoAcesso(
+            colaborador_id=colaborador.id,
+            codigo_qr=codigo_qr,
+        )
 
-        conexao.commit()
+        sessao.add(cartao)
+        sessao.flush()
 
-        return dict(cartao)
-
-    except Exception:
-        conexao.rollback()
-        raise
-
-    finally:
-        conexao.close()
+        return _dados_cartao(cartao)
 
 
 # ============================================================
@@ -525,14 +387,7 @@ def emitir_cartao(
 # ============================================================
 
 def buscar_cartao_por_qr(codigo_qr):
-    """
-    Busca qualquer cartão pelo QR Code.
-
-    Inclusive cartões cancelados.
-
-    Isso permite identificar se um cartão
-    perdido ou invalidado foi apresentado.
-    """
+    """Inclui cartões cancelados; esta consulta não autoriza acesso."""
 
     if codigo_qr is None:
         return None
@@ -542,95 +397,66 @@ def buscar_cartao_por_qr(codigo_qr):
     if not codigo_qr:
         return None
 
-    conexao = conectar()
+    from backend.app.modelos import CartaoAcesso, Colaborador
+    from backend.app.orm import SessaoLocal
 
-    try:
-        with conexao.cursor(
-            cursor_factory=RealDictCursor
-        ) as cursor:
-
-            cursor.execute(
-                """
-                SELECT
-                    ca.id AS cartao_id,
-                    ca.codigo_qr,
-                    ca.status AS status_cartao,
-                    ca.criado_em AS cartao_criado_em,
-                    ca.invalidado_em,
-                    ca.motivo_invalidacao,
-
-                    c.id AS colaborador_id,
-                    c.nome,
-                    c.matricula,
-                    c.setor,
-                    c.funcao,
-                    c.ativo AS colaborador_ativo
-
-                FROM cartoes_acesso AS ca
-
-                INNER JOIN colaboradores AS c
-                    ON c.id = ca.colaborador_id
-
-                WHERE ca.codigo_qr = %s;
-                """,
-                (codigo_qr,),
+    with SessaoLocal() as sessao:
+        consulta = (
+            select(
+                CartaoAcesso.id.label("cartao_id"),
+                CartaoAcesso.codigo_qr,
+                CartaoAcesso.status.label("status_cartao"),
+                CartaoAcesso.criado_em.label(
+                    "cartao_criado_em"
+                ),
+                CartaoAcesso.invalidado_em,
+                CartaoAcesso.motivo_invalidacao,
+                Colaborador.id.label("colaborador_id"),
+                Colaborador.nome,
+                Colaborador.matricula,
+                Colaborador.setor,
+                Colaborador.funcao,
+                Colaborador.ativo.label("colaborador_ativo"),
             )
-
-            cartao = cursor.fetchone()
-
-        return (
-            dict(cartao)
-            if cartao
-            else None
+            .select_from(CartaoAcesso)
+            .join(
+                Colaborador,
+                Colaborador.id == CartaoAcesso.colaborador_id,
+            )
+            .where(CartaoAcesso.codigo_qr == codigo_qr)
         )
 
-    finally:
-        conexao.close()
+        cartao = sessao.execute(
+            consulta
+        ).mappings().one_or_none()
+
+        return dict(cartao) if cartao is not None else None
 
 
 # ============================================================
 # BUSCAR CARTÃO VÁLIDO DO COLABORADOR
 # ============================================================
 
-def buscar_cartao_valido_por_colaborador(
-    colaborador_id,
-):
-    """Busca o cartão atualmente válido de um colaborador."""
+def buscar_cartao_valido_por_colaborador(colaborador_id):
+    """Busca o cartão válido; não verifica se o colaborador está ativo."""
 
-    conexao = conectar()
+    if colaborador_id is None:
+        return None
 
-    try:
-        with conexao.cursor(
-            cursor_factory=RealDictCursor
-        ) as cursor:
+    from backend.app.modelos import CartaoAcesso
+    from backend.app.orm import SessaoLocal
 
-            cursor.execute(
-                """
-                SELECT
-                    id,
-                    colaborador_id,
-                    codigo_qr,
-                    status,
-                    criado_em,
-                    invalidado_em,
-                    motivo_invalidacao
-                FROM cartoes_acesso
-                WHERE colaborador_id = %s
-                  AND status = 'VALIDO';
-                """,
-                (colaborador_id,),
-            )
-
-            cartao = cursor.fetchone()
-
-        return (
-            dict(cartao)
-            if cartao
-            else None
+    with SessaoLocal() as sessao:
+        consulta = select(CartaoAcesso).where(
+            CartaoAcesso.colaborador_id == colaborador_id,
+            CartaoAcesso.status == "VALIDO",
         )
 
-    finally:
-        conexao.close()
+        cartao = sessao.execute(
+            consulta
+        ).scalar_one_or_none()
+
+        return _dados_cartao(cartao)
 
 
 # ============================================================
@@ -638,18 +464,9 @@ def buscar_cartao_valido_por_colaborador(
 # ============================================================
 
 def buscar_colaborador_por_qr(codigo_qr):
-    """
-    Busca um colaborador através de um cartão válido.
+    """Identifica somente colaboradores ativos com cartão válido."""
 
-    Retorna None quando:
-    - QR não existe;
-    - cartão está cancelado;
-    - colaborador está inativo.
-    """
-
-    cartao = buscar_cartao_por_qr(
-        codigo_qr
-    )
+    cartao = buscar_cartao_por_qr(codigo_qr)
 
     if cartao is None:
         return None
@@ -677,77 +494,49 @@ def buscar_colaborador_por_qr(codigo_qr):
 # INVALIDAR CARTÃO
 # ============================================================
 
-def invalidar_cartao(
-    cartao_id,
-    motivo,
-):
-    """Cancela um cartão de acesso."""
+def invalidar_cartao(cartao_id, motivo):
+    """Cancela um cartão válido e preserva seu histórico."""
 
-    if motivo is None:
+    if motivo is None or not str(motivo).strip():
         raise ValueError(
             "Informe o motivo da invalidação."
         )
 
     motivo = str(motivo).strip()
 
-    if not motivo:
+    if len(motivo) > 255:
         raise ValueError(
-            "Informe o motivo da invalidação."
+            "O motivo deve ter no máximo 255 caracteres."
         )
 
-    conexao = conectar()
+    from backend.app.modelos import CartaoAcesso
+    from backend.app.orm import SessaoLocal
 
-    try:
-        with conexao.cursor(
-            cursor_factory=RealDictCursor
-        ) as cursor:
-
-            cursor.execute(
-                """
-                UPDATE cartoes_acesso
-
-                SET
-                    status = 'CANCELADO',
-                    invalidado_em = CURRENT_TIMESTAMP,
-                    motivo_invalidacao = %s
-
-                WHERE id = %s
-                  AND status = 'VALIDO'
-
-                RETURNING
-                    id,
-                    colaborador_id,
-                    codigo_qr,
-                    status,
-                    criado_em,
-                    invalidado_em,
-                    motivo_invalidacao;
-                """,
-                (
-                    motivo,
-                    cartao_id,
-                ),
+    with SessaoLocal.begin() as sessao:
+        comando = (
+            update(CartaoAcesso)
+            .where(
+                CartaoAcesso.id == cartao_id,
+                CartaoAcesso.status == "VALIDO",
             )
+            .values(
+                status="CANCELADO",
+                invalidado_em=func.current_timestamp(),
+                motivo_invalidacao=motivo,
+            )
+            .returning(CartaoAcesso)
+        )
 
-            cartao = cursor.fetchone()
+        cartao = sessao.execute(
+            comando
+        ).scalar_one_or_none()
 
         if cartao is None:
-            conexao.rollback()
-
             raise ValueError(
                 "Cartão válido não encontrado."
             )
 
-        conexao.commit()
-
-        return dict(cartao)
-
-    except Exception:
-        conexao.rollback()
-        raise
-
-    finally:
-        conexao.close()
+        return _dados_cartao(cartao)
 
 
 # ============================================================
@@ -766,176 +555,103 @@ def registrar_acesso(
     confianca_capacete=None,
     confianca_oculos=None,
 ):
-    """Registra uma tentativa de acesso."""
+    """
+    Salva a tentativa de acesso.
 
-    # --------------------------------------------------------
-    # VALIDAÇÃO DO QR
-    # --------------------------------------------------------
+    A decisão de liberar ou negar é feita pelo fluxo do sistema.
+    """
 
-    if codigo_qr_lido is None:
+    if codigo_qr_lido is None or not str(codigo_qr_lido).strip():
         raise ValueError(
             "O código QR lido não pode estar vazio."
         )
 
-    codigo_qr_lido = str(
-        codigo_qr_lido
-    ).strip()
+    codigo_qr_lido = str(codigo_qr_lido).strip()
 
-    if not codigo_qr_lido:
+    if len(codigo_qr_lido) > 100:
         raise ValueError(
-            "O código QR lido não pode estar vazio."
+            "O código QR lido deve ter no máximo 100 caracteres."
         )
-
-    # --------------------------------------------------------
-    # VALIDAÇÃO DE QR VÁLIDO
-    # --------------------------------------------------------
 
     if not isinstance(qr_valido, bool):
         raise ValueError(
             "qr_valido deve ser True ou False."
         )
 
-    # --------------------------------------------------------
-    # VALIDAÇÃO DO RESULTADO
-    # --------------------------------------------------------
-
     if resultado is None:
         raise ValueError(
             "O resultado deve ser informado."
         )
 
-    resultado = str(
-        resultado
-    ).strip().upper()
+    resultado = str(resultado).strip().upper()
 
-    if resultado not in (
-        "LIBERADO",
-        "NEGADO",
-    ):
+    if resultado not in ("LIBERADO", "NEGADO"):
         raise ValueError(
-            "O resultado deve ser "
-            "'LIBERADO' ou 'NEGADO'."
+            "O resultado deve ser 'LIBERADO' ou 'NEGADO'."
         )
 
-    # --------------------------------------------------------
-    # VALIDAÇÃO DA CONFIANÇA DO CAPACETE
-    # --------------------------------------------------------
-
-    if confianca_capacete is not None:
-
-        confianca_capacete = float(
-            confianca_capacete
-        )
-
-        if not 0 <= confianca_capacete <= 1:
+    for nome, valor in (
+        ("capacete_detectado", capacete_detectado),
+        ("oculos_detectado", oculos_detectado),
+    ):
+        if valor is not None and not isinstance(valor, bool):
             raise ValueError(
-                "A confiança do capacete "
-                "deve estar entre 0 e 1."
+                f"{nome} deve ser True, False ou None."
             )
 
-    # --------------------------------------------------------
-    # VALIDAÇÃO DA CONFIANÇA DOS ÓCULOS
-    # --------------------------------------------------------
+    confianca_capacete = _validar_confianca(
+        confianca_capacete,
+        "do capacete",
+    )
 
-    if confianca_oculos is not None:
-
-        confianca_oculos = float(
-            confianca_oculos
-        )
-
-        if not 0 <= confianca_oculos <= 1:
-            raise ValueError(
-                "A confiança dos óculos "
-                "deve estar entre 0 e 1."
-            )
-
-    # --------------------------------------------------------
-    # TRATAMENTO DO MOTIVO
-    # --------------------------------------------------------
+    confianca_oculos = _validar_confianca(
+        confianca_oculos,
+        "dos óculos",
+    )
 
     if motivo is not None:
+        motivo = str(motivo).strip() or None
 
-        motivo = str(
-            motivo
-        ).strip()
-
-        if not motivo:
-            motivo = None
-
-    # --------------------------------------------------------
-    # REGISTRA NO POSTGRESQL
-    # --------------------------------------------------------
-
-    conexao = conectar()
-
-    try:
-        with conexao.cursor(
-            cursor_factory=RealDictCursor
-        ) as cursor:
-
-            cursor.execute(
-                """
-                INSERT INTO registros_acesso (
-                    colaborador_id,
-                    cartao_id,
-                    codigo_qr_lido,
-                    qr_valido,
-                    capacete_detectado,
-                    oculos_detectado,
-                    confianca_capacete,
-                    confianca_oculos,
-                    resultado,
-                    motivo
-                )
-                VALUES (
-                    %s,
-                    %s,
-                    %s,
-                    %s,
-                    %s,
-                    %s,
-                    %s,
-                    %s,
-                    %s,
-                    %s
-                )
-                RETURNING
-                    id,
-                    colaborador_id,
-                    cartao_id,
-                    codigo_qr_lido,
-                    qr_valido,
-                    capacete_detectado,
-                    oculos_detectado,
-                    confianca_capacete,
-                    confianca_oculos,
-                    resultado,
-                    motivo,
-                    data_hora;
-                """,
-                (
-                    colaborador_id,
-                    cartao_id,
-                    codigo_qr_lido,
-                    qr_valido,
-                    capacete_detectado,
-                    oculos_detectado,
-                    confianca_capacete,
-                    confianca_oculos,
-                    resultado,
-                    motivo,
-                ),
+        if motivo is not None and len(motivo) > 255:
+            raise ValueError(
+                "O motivo deve ter no máximo 255 caracteres."
             )
 
-            registro = cursor.fetchone()
+    from backend.app.modelos import RegistroAcesso
+    from backend.app.orm import SessaoLocal
 
-        conexao.commit()
+    with SessaoLocal.begin() as sessao:
+        registro = RegistroAcesso(
+            colaborador_id=colaborador_id,
+            cartao_id=cartao_id,
+            codigo_qr_lido=codigo_qr_lido,
+            qr_valido=qr_valido,
+            capacete_detectado=capacete_detectado,
+            oculos_detectado=oculos_detectado,
+            confianca_capacete=confianca_capacete,
+            confianca_oculos=confianca_oculos,
+            resultado=resultado,
+            motivo=motivo,
+        )
 
-        return dict(registro)
+        sessao.add(registro)
+        sessao.flush()
 
-    except Exception:
-        conexao.rollback()
-        raise
+        # Recupera os valores efetivos gravados no banco.
+        # As confianças Numeric retornam como Decimal.
+        sessao.refresh(registro)
 
-    finally:
-        conexao.close()
+        return {
+            "id": registro.id,
+            "colaborador_id": registro.colaborador_id,
+            "cartao_id": registro.cartao_id,
+            "codigo_qr_lido": registro.codigo_qr_lido,
+            "qr_valido": registro.qr_valido,
+            "capacete_detectado": registro.capacete_detectado,
+            "oculos_detectado": registro.oculos_detectado,
+            "confianca_capacete": registro.confianca_capacete,
+            "confianca_oculos": registro.confianca_oculos,
+            "resultado": registro.resultado,
+            "motivo": registro.motivo,
+            "data_hora": registro.data_hora,
+        }

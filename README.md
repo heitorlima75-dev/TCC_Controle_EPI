@@ -1,780 +1,300 @@
-# TCC — Sistema de Controle de Acesso com Verificação de EPIs
+# TCC — Controle de Acesso com Verificação de EPIs
 
-Projeto de TCC desenvolvido para realizar **controle de acesso de colaboradores** utilizando:
+Projeto acadêmico do SENAI para identificar colaboradores por QR Code e verificar
+o uso de capacete e óculos de proteção antes de autorizar o acesso.
 
-- QR Code no crachá;
-- PostgreSQL para cadastro e histórico;
-- câmera/webcam para leitura do QR Code;
-- visão computacional com YOLO para verificação de EPIs;
-- Flask para aplicação web e dashboard;
-- MQTT + ESP32 para sinalização e acionamentos físicos.
+Fluxo previsto: crachá → identificação → verificação dos EPIs → decisão →
+registro no banco → sinalização pelo ESP32.
 
-> Estado atual: a base de banco de dados, cartões de acesso, geração/leitura de QR Code e registros de acesso está implementada. O frontend Flask já lista colaboradores reais e permite cadastrar Nome, Setor e Função pelo modal "+ Novo colaborador".
+## Estado atual
 
----
+Implementado:
 
-## 1. Tecnologias utilizadas
+- Cadastro de colaboradores pelo formulário web, com matrícula automática.
+- Cadastro e consulta de cartões, com QR Code exclusivo.
+- Funções de cancelamento e reemissão de cartões no backend.
+- Visualização do QR Code do cartão válido pela página de colaboradores.
+- Geração e leitura de QR Codes com testes em imagens e webcam.
+- Funções e testes para registros de acesso.
+- Conexão SQLAlchemy e modelos Colaborador, CartaoAcesso e RegistroAcesso.
+- Alembic configurado e migração inicial 0001 escrita, com geração de SQL
+  validada em modo offline.
 
-- **Python 3.10.x**
-  - Recomendado para padronização: **Python 3.10.11**
-- **PostgreSQL 18**
-- Flask
-- OpenCV
-- Ultralytics YOLO
-- psycopg2
-- python-dotenv
-- qrcode / Pillow
-- paho-mqtt
-- HTML
-- CSS
-- JavaScript
-- ESP32
-- MQTT
+**A adoção da ORM ainda está em andamento.** O site e os serviços existentes
+continuam usando as funções de SQL direto de `backend/app/banco.py`.
+Os modelos já foram testados em consultas, mas ainda não substituem essas funções.
 
-O projeto utiliza **SQL diretamente com PostgreSQL**, sem Prisma, SQLAlchemy ou outro ORM.
+Neste ponto do desenvolvimento, o registro da versão 0001 no banco existente
+ainda está pendente. Cada computador precisa conferir sua própria situação.
 
----
+Ainda pendente:
 
-## 2. Estrutura principal do projeto
+- Migrar as operações do backend para SQLAlchemy.
+- Completar o gerenciamento de colaboradores e cartões pela interface.
+- Conectar os indicadores do dashboard e a página de acessos aos dados reais.
+- Implementar e validar a detecção dos EPIs com YOLO.
+- Integrar identificação, detecção, decisão e registro em um fluxo único.
+- Integrar MQTT e ESP32.
+- Migrar o banco para Neon quando houver conectividade autorizada.
 
-```text
-TCC_Controle_EPI/
-│
-├── arduino/
-│   └── .gitkeep
-│
-├── backend/
-│   ├── app/
-│   │   ├── banco.py
-│   │   ├── cadastro_colaborador.py
-│   │   ├── gerador_qrcode.py
-│   │   ├── leitor_qrcode.py
-│   │   └── web.py
-│   │
-│   ├── database/
-│   │   └── controle_epi.sql
-│   │
-│   ├── models/
-│   │   └── .gitkeep
-│   │
-│   └── tests/
-│       ├── teste_banco.py
-│       ├── teste_cadastro_com_qrcode.py
-│       ├── teste_camera.py
-│       ├── teste_colaborador.py
-│       ├── teste_funcoes_colaborador.py
-│       ├── teste_gerador_qrcode.py
-│       ├── teste_leitor_qrcode.py
-│       ├── teste_qrcode_banco_camera.py
-│       ├── teste_qrcode_camera.py
-│       ├── teste_qrcode_imagem.py
-│       ├── teste_registro_acesso.py
-│       ├── teste_tabelas.py
-│       ├── teste_cartao_acesso.py
-│       └── teste_paginas.py
-│
-├── frontend/
-│   ├── static/
-│   │   ├── css/
-│   │   │   └── style.css
-│   │   └── js/
-│   │       └── dashboard.js
-│   │
-│   └── templates/
-│       ├── acessos.html
-│       ├── base.html
-│       ├── colaboradores.html
-│       └── dashboard.html
-│
-├── integration_tests/
-│   └── teste_fluxo_completo.py
-│
-├── relatorios/
-│   └── .gitkeep
-│
-├── storage/
-│   └── qrcodes/
-│       └── .gitkeep
-│
-├── .gitignore
-├── .env.example
-├── executar.py
-├── README.md
-└── requirements.txt
-```
+Os indicadores do dashboard, a indicação de sistema online e a mensagem de
+histórico vazio ainda são estáticos. Não são uma verificação da situação do banco
+ou dos dispositivos.
 
----
+## Tecnologias
 
-# 3. Pré-requisitos
+- Python 3.10.x — versão de referência: 3.10.11.
+- PostgreSQL 18.
+- Flask, HTML, CSS e JavaScript, sem React.
+- SQLAlchemy 2.0.52 e Alembic 1.19.1.
+- psycopg2-binary, python-dotenv, OpenCV, qrcode e Pillow.
 
-Antes de executar o projeto, instale:
+YOLO, MQTT, ESP32 e Neon fazem parte das próximas etapas; não são necessários
+para executar o cadastro e a visualização do QR Code atuais.
 
-1. **Python 3.10.x**
-2. **PostgreSQL 18**
-3. VS Code ou outro editor de sua preferência
-4. Uma webcam funcionando no computador
+## Organização
 
-Para conferir o Python:
+| Caminho | Função |
+| --- | --- |
+| `executar.py` | Inicia a aplicação Flask |
+| `backend/app/web.py` | Rotas e integração com as páginas |
+| `backend/app/banco.py` | Operações atuais com SQL direto |
+| `backend/app/orm.py` | Conexão, base dos modelos e sessões SQLAlchemy |
+| `backend/app/modelos.py` | Modelos das três tabelas |
+| `backend/app/cadastro_colaborador.py` | Cadastro e emissão inicial do cartão |
+| `backend/app/gerador_qrcode.py` e `leitor_qrcode.py` | Geração e leitura dos códigos |
+| `backend/migrations/` | Configuração e versões das migrações |
+| `backend/database/controle_epi.sql` | Script original da estrutura; não é backup dos dados |
+| `backend/models/` | Pasta reservada aos pesos de visão computacional |
+| `backend/tests/` | Testes dos componentes e da ORM |
+| `frontend/templates/` e `frontend/static/` | Páginas, estilos e JavaScript |
+| `integration_tests/` | Testes de integração |
+| `storage/qrcodes/` | Imagens geradas dos QR Codes |
+| `arduino/` e `relatorios/` | Código dos dispositivos e documentação |
+| `alembic.ini` | Configuração do Alembic, sem credenciais |
 
-```powershell
-py -3.10 --version
-```
+## Preparação do ambiente
 
-Exemplo esperado:
+Instale Python 3.10 e PostgreSQL 18. O pgAdmin pode ser usado para administrar
+o banco. A webcam é necessária apenas nos testes de câmera.
 
-```text
-Python 3.10.11
-```
+Abra o terminal na raiz do projeto, onde está `executar.py`.
 
-Para conferir o PostgreSQL pelo terminal:
-
-```powershell
-psql --version
-```
-
----
-
-# 4. Abrir o projeto
-
-Abra o terminal na pasta raiz do projeto.
-
-Exemplo:
-
-```powershell
-cd C:\TCC_Controle_EPI
-```
-
-Todos os comandos deste README devem ser executados a partir da **raiz do projeto**, salvo quando indicado o contrário.
-
----
-
-# 5. Criar o ambiente virtual Python
-
-Na raiz:
+Na primeira instalação, crie e ative o ambiente virtual:
 
 ```powershell
 py -3.10 -m venv venv
-```
-
-Ative o ambiente virtual:
-
-```powershell
 .\venv\Scripts\Activate.ps1
 ```
 
-Quando estiver ativo, o terminal deverá mostrar algo semelhante a:
+Se o ambiente já estiver ativado, não precisa repetir esses comandos.
+Se a ativação for bloqueada em um computador institucional, siga as orientações
+da equipe de TI.
+
+Confira se `requirements.txt` inclui estas dependências, além das anteriores:
 
 ```text
-(venv) PS C:\TCC_Controle_EPI>
+SQLAlchemy==2.0.52
+alembic==1.19.1
 ```
 
-Se o PowerShell bloquear a ativação, execute:
+Instale as dependências:
 
 ```powershell
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+python -m pip install -r requirements.txt
 ```
 
-Depois:
+## Configuração da conexão
 
-```powershell
-.\venv\Scripts\Activate.ps1
-```
+Se ainda não existir, crie o arquivo `.env` na raiz:
 
----
-
-# 6. Instalar as dependências
-
-Com o `venv` ativado:
-
-```powershell
-python -m pip install --upgrade pip
-```
-
-Depois:
-
-```powershell
-pip install -r requirements.txt
-```
-
----
-
-# 7. Criar o banco PostgreSQL
-
-O banco local utilizado pelo projeto se chama:
-
-```text
-controle_epi
-```
-
-## Opção A — pgAdmin
-
-1. Abra o **pgAdmin**.
-2. Conecte no PostgreSQL local.
-3. Clique com o botão direito em **Databases**.
-4. Selecione **Create > Database**.
-5. No campo de nome coloque:
-
-```text
-controle_epi
-```
-
-6. Salve.
-
-Depois abra o **Query Tool** conectado ao banco `controle_epi`.
-
-Abra o arquivo:
-
-```text
-backend/database/controle_epi.sql
-```
-
-Execute o conteúdo do arquivo para criar as tabelas e demais estruturas do projeto.
-
----
-
-## Opção B — terminal com psql
-
-Entre no PostgreSQL:
-
-```powershell
-psql -U postgres
-```
-
-Crie o banco:
-
-```sql
-CREATE DATABASE controle_epi;
-```
-
-Saia:
-
-```sql
-\q
-```
-
-Depois execute o arquivo SQL no banco:
-
-```powershell
-psql -U postgres -d controle_epi -f backend/database/controle_epi.sql
-```
-
----
-
-# 8. Criar o arquivo `.env`
-
-Na raiz do projeto, copie o arquivo de exemplo:
-
-```powershell
-Copy-Item .env.example .env
-```
-
-O arquivo criado terá esta estrutura:
-
-```text
-.env
-```
-
-Estrutura:
-
-```env
+```dotenv
 DB_MODE=local
-
 DATABASE_URL_LOCAL=postgresql://postgres:SUA_SENHA@localhost:5432/controle_epi
 DATABASE_URL_NEON=
-
 CAMERA_INDEX=0
 ```
 
-Troque:
+Substitua usuário, senha, porta e nome do banco conforme sua instalação.
+Caracteres especiais no usuário ou na senha precisam de codificação adequada
+para uma URL. Não publique o arquivo `.env`.
 
-```text
-SUA_SENHA
-```
+O Alembic utiliza essa mesma configuração. Não coloque a senha em `alembic.ini`.
 
-pela senha definida para o usuário `postgres` durante a instalação do PostgreSQL.
+## Preparar o banco: escolha apenas o caso correspondente
 
-Exemplo:
+### Banco novo e vazio
 
-```env
-DATABASE_URL_LOCAL=postgresql://postgres:minha_senha@localhost:5432/controle_epi
-```
-
-> O arquivo `.env` não deve ser enviado para o GitHub.
-
----
-
-# 9. Como funciona o modo do banco
-
-O projeto foi preparado para permitir desenvolvimento local e futura migração para Neon.
-
-Para usar PostgreSQL local:
-
-```env
-DB_MODE=local
-```
-
-A aplicação utiliza:
-
-```env
-DATABASE_URL_LOCAL
-```
-
-No futuro, quando o banco estiver no Neon, será possível preencher:
-
-```env
-DATABASE_URL_NEON=
-```
-
-e alterar o modo conforme a lógica implementada em `backend/app/banco.py`.
-
----
-
-# 10. Testar a conexão com o banco
-
-Antes de iniciar o sistema completo, execute:
+No pgAdmin, crie o banco `controle_epi`, sem executar o script SQL antigo.
+Com o `.env` configurado, execute:
 
 ```powershell
-python -m backend.tests.teste_banco
+python -m alembic upgrade head
+python -m alembic current
 ```
 
-Depois:
+A migração cria a sequência, as tabelas, os índices e o controle de versão.
+Na etapa atual, a versão esperada é `0001 (head)`.
+
+Não execute também `backend/database/controle_epi.sql`: utilize apenas um
+caminho para criar a estrutura.
+
+### Banco existente, com tabelas e cadastros
+
+Não execute a migração inicial de criação sobre essas tabelas.
+
+1. Faça backup completo pelo pgAdmin, incluindo estrutura e dados.
+2. Confira a conexão, os modelos e a compatibilidade:
 
 ```powershell
-python -m backend.tests.teste_tabelas
+python -m backend.tests.teste_conexao_orm
+python -m backend.tests.teste_modelo_colaborador
+python -m backend.tests.teste_modelo_cartao
+python -m backend.tests.teste_modelo_registro_acesso
+python -m backend.tests.teste_compatibilidade_orm
+python -m alembic current
 ```
 
-Se ambos funcionarem, o Python está conseguindo acessar o PostgreSQL corretamente.
-
----
-
-# 11. Testar os colaboradores
-
-Execute:
+3. Revise as diferenças, os DEFAULTs, os CHECKs e a sequência apresentados
+   pelo teste. Se houver divergência, pare e investigue.
+4. **Somente se o banco corresponder à migração 0001 e ainda não tiver uma
+   versão registrada**, execute:
 
 ```powershell
-python -m backend.tests.teste_colaborador
+python -m alembic stamp 0001
+python -m alembic current
+python -m alembic check
 ```
 
-Depois:
+O `stamp` registra a versão em `alembic_version`; não executa a criação das
+tabelas e não corrige diferenças de estrutura.
+
+Se `current` já mostrar uma versão, não repita o `stamp` automaticamente.
+Confira o histórico correspondente, especialmente após restaurar um backup.
+
+### Consultar o SQL sem aplicá-lo
 
 ```powershell
-python -m backend.tests.teste_funcoes_colaborador
+python -m alembic upgrade head --sql
 ```
 
-Para testar o cadastro junto com a geração do QR Code:
+Com `--sql`, o comando apenas gera o texto SQL. Não copie esse SQL de criação
+para executar sobre um banco já preenchido.
+
+O downgrade da migração inicial remove as tabelas e seus dados. Não o utilize
+para resolver problemas de configuração.
+
+## Executar o sistema
+
+Com o ambiente ativado e o banco preparado:
 
 ```powershell
-python -m backend.tests.teste_cadastro_com_qrcode
+python executar.py
 ```
 
----
+Acesse [http://127.0.0.1:5000](http://127.0.0.1:5000).
 
-# 12. Testar geração e leitura de QR Code
+Em **Colaboradores**, utilize **Novo colaborador** para cadastrar e
+**Visualizar QR Code** para abrir o cartão válido.
 
-Gerador:
+A visualização reproduz o código salvo no banco sem emitir outro cartão e sem
+depender de um PNG já existente no computador. O QR impresso no crachá deve
+corresponder ao cartão válido. Identificar o colaborador não substitui a
+verificação dos EPIs.
 
-```powershell
-python -m backend.tests.teste_gerador_qrcode
-```
+## Testes
 
-Leitor:
+Execute sempre pela raiz, utilizando `python -m`.
 
-```powershell
-python -m backend.tests.teste_leitor_qrcode
-```
-
-Leitura a partir de uma imagem:
-
-```powershell
-python -m backend.tests.teste_qrcode_imagem
-```
-
-Os QR Codes gerados pelo sistema ficam em:
-
-```text
-storage/qrcodes/
-```
-
----
-
-# 13. Testar a câmera
-
-Primeiro teste somente a abertura da webcam:
-
-```powershell
-python -m backend.tests.teste_camera
-```
-
-Se a câmera errada abrir, altere no `.env`:
-
-```env
-CAMERA_INDEX=0
-```
-
-para:
-
-```env
-CAMERA_INDEX=1
-```
-
-ou outro índice disponível.
-
-Depois teste a leitura do QR pela câmera:
-
-```powershell
-python -m backend.tests.teste_qrcode_camera
-```
-
----
-
-# 14. Testar QR Code + banco + câmera
-
-Depois que banco, QR e webcam estiverem funcionando individualmente:
-
-```powershell
-python -m backend.tests.teste_qrcode_banco_camera
-```
-
-Esse teste verifica a integração entre:
-
-```text
-QR Code
-   ↓
-Webcam
-   ↓
-Leitura do código
-   ↓
-PostgreSQL
-   ↓
-Identificação do colaborador
-```
-
----
-
-# 15. Testar registro de acesso
-
-Execute:
-
-```powershell
-python -m backend.tests.teste_registro_acesso
-```
-
-Esse teste valida o armazenamento dos registros de entrada/saída ou das tentativas de acesso no banco.
-
----
-
-# 16. Testar as páginas web
-
-Execute:
+### Sem banco ou webcam
 
 ```powershell
 python -m backend.tests.teste_paginas
+python -m backend.tests.teste_gerador_qrcode
+python -m backend.tests.teste_qrcode_imagem
 ```
 
-Esse teste valida as páginas, a listagem de colaboradores e o envio do formulário do modal sem inserir dados reais no PostgreSQL.
+O teste das páginas utiliza serviços simulados; não comprova a conexão real
+do formulário com o PostgreSQL.
 
----
-
-# 17. Teste de integração completo
-
-Quando os testes individuais estiverem funcionando:
+### ORM e estrutura — somente leitura
 
 ```powershell
-python -m integration_tests.teste_fluxo_completo
+python -m backend.tests.teste_conexao_orm
+python -m backend.tests.teste_modelo_colaborador
+python -m backend.tests.teste_modelo_cartao
+python -m backend.tests.teste_modelo_registro_acesso
+python -m backend.tests.teste_compatibilidade_orm
 ```
 
-Esse teste deve validar o máximo possível do fluxo integrado do projeto.
+Uma tabela de acessos vazia não é erro. Nesse caso, o teste confirma a consulta,
+mas não valida os relacionamentos com registros reais.
 
----
+A comparação do Alembic não cobre tudo. DEFAULTs, CHECKs e sequências exigem
+revisão adicional; `compare_server_default` permanece desativado.
 
-# 18. Executar o sistema
-
-Na raiz do projeto:
-
-```powershell
-python executar.py
-```
-
-O `executar.py` é o ponto principal de inicialização do projeto.
-
-Quando o servidor Flask iniciar, o terminal deverá informar o endereço local da aplicação, normalmente semelhante a:
-
-```text
-http://127.0.0.1:5000
-```
-
-Abra esse endereço no navegador.
-
----
-
-# 19. Ordem recomendada para configurar em outro computador
-
-Ao copiar ou clonar o projeto em outro PC, siga esta ordem:
-
-```text
-1. Instalar Python 3.10.x
-        ↓
-2. Instalar PostgreSQL 18
-        ↓
-3. Criar o banco controle_epi
-        ↓
-4. Executar backend/database/controle_epi.sql
-        ↓
-5. Abrir a pasta TCC_Controle_EPI
-        ↓
-6. Criar o venv com Python 3.10
-        ↓
-7. Ativar o venv
-        ↓
-8. pip install -r requirements.txt
-        ↓
-9. Criar e configurar o .env
-        ↓
-10. python -m backend.tests.teste_banco
-        ↓
-11. python -m backend.tests.teste_tabelas
-        ↓
-12. Testar QR Code e câmera
-        ↓
-13. Executar os demais testes
-        ↓
-14. python -m integration_tests.teste_fluxo_completo
-        ↓
-15. python executar.py
-```
-
----
-
-# 20. Comandos rápidos
-
-## Entrar na pasta
-
-```powershell
-cd C:\TCC_Controle_EPI
-```
-
-## Ativar ambiente virtual
-
-```powershell
-.\venv\Scripts\Activate.ps1
-```
-
-## Instalar dependências
-
-```powershell
-pip install -r requirements.txt
-```
-
-## Testar banco
+### Backend com PostgreSQL
 
 ```powershell
 python -m backend.tests.teste_banco
-```
-
-## Testar tabelas
-
-```powershell
 python -m backend.tests.teste_tabelas
-```
-
-## Testar câmera
-
-```powershell
-python -m backend.tests.teste_camera
-```
-
-## Testar fluxo completo
-
-```powershell
+python -m backend.tests.teste_colaborador
+python -m backend.tests.teste_funcoes_colaborador
+python -m backend.tests.teste_cadastro_com_qrcode
+python -m backend.tests.teste_cartao_acesso
+python -m backend.tests.teste_leitor_qrcode
+python -m backend.tests.teste_registro_acesso
 python -m integration_tests.teste_fluxo_completo
 ```
 
-## Rodar aplicação
+Os testes que criam dados temporários fazem sua limpeza ao final. Execute-os
+apenas em um banco de desenvolvimento. O teste de fluxo utiliza resultados de
+EPIs simulados: não comprova funcionamento do YOLO nem do ESP32.
 
-```powershell
-python executar.py
-```
-
----
-
-# 21. Problemas comuns
-
-## Python incorreto
-
-Confira:
-
-```powershell
-py -3.10 --version
-```
-
-O projeto deve ser executado com **Python 3.10.x**.
-
----
-
-## `ModuleNotFoundError`
-
-Verifique se o ambiente virtual está ativo:
-
-```powershell
-.\venv\Scripts\Activate.ps1
-```
-
-Depois:
-
-```powershell
-pip install -r requirements.txt
-```
-
----
-
-## Erro ao conectar no PostgreSQL
-
-Confira:
-
-1. PostgreSQL está iniciado;
-2. banco `controle_epi` existe;
-3. usuário está correto;
-4. senha do `.env` está correta;
-5. porta é `5432`;
-6. `DB_MODE=local`.
-
-Exemplo:
-
-```env
-DATABASE_URL_LOCAL=postgresql://postgres:SUA_SENHA@localhost:5432/controle_epi
-```
-
----
-
-## Câmera não abre
-
-Teste:
+### Webcam
 
 ```powershell
 python -m backend.tests.teste_camera
+python -m backend.tests.teste_qrcode_camera
+python -m backend.tests.teste_qrcode_banco_camera
 ```
 
-Depois altere:
+Nos testes de leitura, apresente o QR indicado pelo teste. O teste que integra
+webcam e banco também exige PostgreSQL disponível. Ajuste `CAMERA_INDEX` se
+necessário e feche outros programas que estejam usando a câmera.
 
-```env
-CAMERA_INDEX=0
-```
+## Trabalhar em outro computador
 
-para:
+Git e cópias da pasta transportam o código, não os dados do PostgreSQL local.
+Cada computador tem seu próprio banco.
 
-```env
-CAMERA_INDEX=1
-```
+Para levar os cadastros existentes, faça backup no computador de origem e
+restaure no destino. Não recrie tabelas sobre uma restauração já concluída;
+consulte primeiro a versão com `python -m alembic current`.
 
-caso exista mais de uma câmera conectada.
+O arquivo `backend/database/controle_epi.sql` descreve a estrutura, mas não
+contém os colaboradores, cartões e acessos cadastrados.
 
-Também feche programas que possam estar utilizando a webcam.
+## Neon — etapa futura
 
----
+Quando houver acesso autorizado ao serviço, será possível configurar
+`DB_MODE=neon` e preencher `DATABASE_URL_NEON` com a URL fornecida pelo Neon,
+mantendo seus parâmetros de SSL.
 
-## QR Code não encontrado
+Trocar a URL não transfere os dados locais automaticamente. A migração dos dados
+e a compatibilidade da estrutura precisam ser planejadas e verificadas.
 
-Confira se a pasta existe:
+## Segurança e versionamento
 
-```text
-storage/qrcodes/
-```
+O projeto é um protótipo local, sem autenticação de administradores.
+`executar.py` inicia o Flask em modo de desenvolvimento; não exponha esse
+servidor nem as páginas dos cartões à internet.
 
-E execute:
+Versione o código, `requirements.txt`, `alembic.ini`, os modelos, os testes e
+todos os arquivos de `backend/migrations/`.
 
-```powershell
-python -m backend.tests.teste_gerador_qrcode
-```
+Não versione credenciais, ambiente virtual, caches, backups do banco,
+QR Codes pessoais ou pesos dos modelos de visão. Mantenha exemplos de
+configuração sem senhas reais.
 
----
-
-# 22. Git e arquivos que não devem ser enviados
-
-Não envie para o GitHub:
-
-```text
-.env
-venv/
-__pycache__/
-*.pyc
-storage/qrcodes/*.png
-```
-
-Modelos grandes do YOLO (`*.pt`) também podem ser ignorados conforme a estratégia definida para o repositório.
-
----
-
-# 23. Fluxo previsto do sistema
-
-```text
-Colaborador apresenta QR Code
-              ↓
-      Câmera lê o QR Code
-              ↓
-   Sistema consulta PostgreSQL
-              ↓
-      Colaborador é válido?
-          ↓             ↓
-        NÃO             SIM
-          ↓              ↓
-      Acesso negado   Verificação de EPIs
-                           ↓
-                       YOLO detecta
-                    capacete + óculos
-                       ↓           ↓
-                     NÃO           SIM
-                       ↓            ↓
-                 Acesso negado   Acesso liberado
-                                      ↓
-                              Registro no banco
-                                      ↓
-                              MQTT / ESP32
-                                      ↓
-                         LEDs / servo / sinalização
-```
-
----
-
-# 24. Estado do desenvolvimento
-
-Já trabalhado/validado:
-
-- PostgreSQL local;
-- conexão Python → PostgreSQL;
-- tabelas do sistema;
-- matrícula automática de colaboradores;
-- separação entre colaborador e cartão de acesso;
-- cadastro de colaboradores com cartão válido;
-- cancelamento e substituição de cartão perdido;
-- geração de QR Code;
-- leitura de QR Code por imagem;
-- leitura do QR Code utilizando webcam;
-- validação de colaborador pelo QR Code;
-- integração QR Code + câmera + banco;
-- registro de acesso;
-- frontend Flask conectado à listagem de colaboradores;
-- cadastro pelo modal "+ Novo colaborador";
-- organização dos testes.
-
-Próximas etapas principais:
-
-- visualizar o QR Code pelo frontend;
-- invalidar e emitir cartões pelo frontend;
-- exibir acessos e indicadores reais no dashboard;
-- integração do YOLO;
-- detecção de capacete e óculos;
-- regra definitiva de liberação/negação;
-- integração completa com dashboard;
-- MQTT;
-- ESP32;
-- LEDs e servo;
-- migração futura do PostgreSQL local para Neon.
-
----
-
-## Projeto acadêmico
-
-**TCC — Tecnologia em Automação Industrial**  
-**SENAI Mariano Ferraz**
-
-Sistema de Controle de Acesso com Verificação de EPIs por Visão Computacional e IoT.
+Antes de qualquer mudança estrutural, faça backup e revise a migração.
