@@ -13,121 +13,555 @@ Dashboard
 
 {% block content %}
 
-<div class="cards">
+{% if erro %}
 
-    <div class="card">
+    <div
+        class="
+            mb-6 rounded-xl border border-red-200
+            bg-red-50 px-5 py-4 text-sm text-red-700
+        "
+        role="alert"
+    >
+        {{ erro }}
+    </div>
 
-        <span class="card-titulo">
-            Colaboradores
-        </span>
+{% endif %}
 
-        <strong class="card-valor">
-            0
-        </strong>
 
-        <span class="card-descricao">
+<!-- Cards do dashboard -->
+<div class="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+
+    <!-- Colaboradores -->
+    <div
+        class="
+            rounded-2xl border border-slate-200
+            bg-white p-6 shadow-sm
+        "
+    >
+
+        <div class="flex items-start justify-between gap-4">
+
+            <div>
+
+                <span
+                    class="
+                        text-sm font-medium text-slate-500
+                    "
+                >
+                    Colaboradores
+                </span>
+
+                <strong
+                    class="
+                        mt-3 block text-3xl font-bold
+                        tracking-tight text-slate-950
+                    "
+                >
+                    {{ resumo.total_colaboradores }}
+                </strong>
+
+            </div>
+
+
+            <div
+                class="
+                    flex h-11 w-11 items-center
+                    justify-center rounded-xl
+                    bg-blue-100 text-blue-600
+                "
+            >
+
+                <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    class="h-6 w-6"
+                    aria-hidden="true"
+                >
+                    <path
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        d="M16 21v-2a4 4 0 0 0-4-4H6a4
+                        4 0 0 0-4 4v2"
+                    />
+                    <circle cx="9" cy="7" r="4" />
+                    <path
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        d="M22 21v-2a4 4 0 0 0-3-3.87"
+                    />
+                    <path
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        d="M16 3.13a4 4 0 0 1 0 7.75"
+                    />
+                </svg>
+
+            </div>
+
+        </div>
+
+
+        <p class="mt-4 text-sm text-slate-500">
             Cadastrados no sistema
-        </span>
+        </p>
 
     </div>
 
 
-    <div class="card">
+    <!-- Liberados -->
+    <div
+        class="
+            rounded-2xl border border-slate-200
+            bg-white p-6 shadow-sm
+        "
+    >
 
-        <span class="card-titulo">
-            Acessos Liberados
-        </span>
+        <div class="flex items-start justify-between gap-4">
 
-        <strong class="card-valor">
-            0
-        </strong>
+            <div>
 
-        <span class="card-descricao">
+                <span class="text-sm font-medium text-slate-500">
+                    Acessos liberados
+                </span>
+
+                <strong
+                    class="
+                        mt-3 block text-3xl font-bold
+                        tracking-tight text-slate-950
+                    "
+                >
+                    {{ resumo.acessos_liberados }}
+                </strong>
+
+            </div>
+
+
+            <div
+                class="
+                    flex h-11 w-11 items-center
+                    justify-center rounded-xl
+                    bg-emerald-100 text-emerald-600
+                "
+            >
+
+                <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    class="h-6 w-6"
+                    aria-hidden="true"
+                >
+                    <path
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        d="m5 12 4 4L19 6"
+                    />
+                </svg>
+
+            </div>
+
+        </div>
+
+
+        <p class="mt-4 text-sm text-slate-500">
             Entradas autorizadas
-        </span>
+        </p>
 
     </div>
 
 
-    <div class="card">
+    <!-- Negados -->
+    <div
+        class="
+            rounded-2xl border border-slate-200
+            bg-white p-6 shadow-sm
+        "
+    >
 
-        <span class="card-titulo">
-            Acessos Negados
-        </span>
+        <div class="flex items-start justify-between gap-4">
 
-        <strong class="card-valor">
-            0
-        </strong>
+            <div>
 
-        <span class="card-descricao">
+                <span class="text-sm font-medium text-slate-500">
+                    Acessos negados
+                </span>
+
+                <strong
+                    class="
+                        mt-3 block text-3xl font-bold
+                        tracking-tight text-slate-950
+                    "
+                >
+                    {{ resumo.acessos_negados }}
+                </strong>
+
+            </div>
+
+
+            <div
+                class="
+                    flex h-11 w-11 items-center
+                    justify-center rounded-xl
+                    bg-red-100 text-red-600
+                "
+            >
+
+                <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    class="h-6 w-6"
+                    aria-hidden="true"
+                >
+                    <circle cx="12" cy="12" r="9" />
+                    <path
+                        stroke-linecap="round"
+                        d="M9 9l6 6M15 9l-6 6"
+                    />
+                </svg>
+
+            </div>
+
+        </div>
+
+
+        <p class="mt-4 text-sm text-slate-500">
             Entradas bloqueadas
-        </span>
+        </p>
 
     </div>
 
 
-    <div class="card">
+    <!-- Sistema -->
+    <div
+        class="
+            rounded-2xl border border-slate-200
+            bg-white p-6 shadow-sm
+        "
+    >
 
-        <span class="card-titulo">
-            Sistema
-        </span>
+        <div class="flex items-start justify-between gap-4">
 
-        <strong class="card-status">
-            Online
-        </strong>
+            <div>
 
-        <span class="card-descricao">
-            Monitoramento ativo
-        </span>
+                <span class="text-sm font-medium text-slate-500">
+                    Banco de dados
+                </span>
+
+                <strong
+                    class="
+                        mt-3 block text-2xl font-bold
+                        {{
+                            'text-emerald-600'
+                            if sistema_online
+                            else
+                            'text-red-600'
+                        }}
+                    "
+                >
+                    {{
+                        "Online"
+                        if sistema_online
+                        else
+                        "Offline"
+                    }}
+                </strong>
+
+            </div>
+
+
+            <div
+                class="
+                    flex h-11 w-11 items-center
+                    justify-center rounded-xl
+                    {{
+                        'bg-emerald-100 text-emerald-600'
+                        if sistema_online
+                        else
+                        'bg-red-100 text-red-600'
+                    }}
+                "
+            >
+
+                <span
+                    class="
+                        h-3.5 w-3.5 rounded-full
+                        {{
+                            'bg-emerald-500'
+                            if sistema_online
+                            else
+                            'bg-red-500'
+                        }}
+                    "
+                ></span>
+
+            </div>
+
+        </div>
+
+
+        <p class="mt-4 text-sm text-slate-500">
+            {{
+                "Conexão ativa"
+                if sistema_online
+                else
+                "Conexão indisponível"
+            }}
+        </p>
 
     </div>
 
 </div>
 
 
-<div class="painel">
+<!-- Últimos acessos -->
+<div
+    class="
+        mt-7 overflow-hidden rounded-2xl
+        border border-slate-200 bg-white shadow-sm
+    "
+>
 
-    <div class="painel-cabecalho">
+    <div
+        class="
+            flex flex-col gap-4 border-b
+            border-slate-200 px-6 py-5
+            sm:flex-row sm:items-center
+            sm:justify-between
+        "
+    >
 
         <div>
-            <h3>Últimos acessos</h3>
 
-            <p>
-                Movimentações recentes do sistema
+            <h3 class="text-lg font-bold text-slate-950">
+                Últimos acessos
+            </h3>
+
+            <p class="mt-1 text-sm text-slate-500">
+                Cinco movimentações mais recentes do sistema
             </p>
+
         </div>
+
+
+        <a
+            href="{{ url_for('acessos') }}"
+            class="
+                inline-flex items-center justify-center
+                rounded-lg border border-slate-300
+                px-4 py-2 text-sm font-semibold
+                text-slate-700 transition-colors
+                hover:bg-slate-100
+            "
+        >
+            Ver histórico
+        </a>
 
     </div>
 
 
-    <div class="tabela-container">
+    <div class="overflow-x-auto">
 
-        <table>
+        <table class="min-w-[760px] w-full">
 
-            <thead>
+            <thead class="bg-slate-50">
 
-                <tr>
-                    <th>Colaborador</th>
-                    <th>Data / Hora</th>
-                    <th>Capacete</th>
-                    <th>Óculos</th>
-                    <th>Resultado</th>
+                <tr
+                    class="
+                        text-left text-xs font-semibold
+                        uppercase tracking-wide text-slate-500
+                    "
+                >
+                    <th class="px-6 py-4">Colaborador</th>
+                    <th class="px-6 py-4">Data / Hora</th>
+                    <th class="px-6 py-4">Capacete</th>
+                    <th class="px-6 py-4">Óculos</th>
+                    <th class="px-6 py-4">Resultado</th>
                 </tr>
 
             </thead>
 
 
-            <tbody>
+            <tbody class="divide-y divide-slate-100">
 
-                <tr>
+                {% for acesso in ultimos_acessos %}
 
-                    <td colspan="5" class="sem-dados">
+                    <tr class="text-sm text-slate-700">
 
-                        Nenhum acesso registrado.
+                        <td class="px-6 py-4">
 
-                    </td>
+                            <span class="font-semibold text-slate-900">
+                                {{
+                                    acesso.nome_colaborador
+                                    or "Não identificado"
+                                }}
+                            </span>
 
-                </tr>
+                            {% if acesso.matricula_colaborador %}
+
+                                <span
+                                    class="
+                                        mt-1 block text-xs
+                                        text-slate-500
+                                    "
+                                >
+                                    {{ acesso.matricula_colaborador }}
+                                </span>
+
+                            {% endif %}
+
+                        </td>
+
+
+                        <td class="whitespace-nowrap px-6 py-4">
+
+                            {% if acesso.data_hora %}
+
+                                {{
+                                    acesso.data_hora.strftime(
+                                        "%d/%m/%Y %H:%M:%S"
+                                    )
+                                }}
+
+                            {% else %}
+
+                                -
+
+                            {% endif %}
+
+                        </td>
+
+
+                        <td class="px-6 py-4">
+
+                            {% if acesso.capacete_detectado is sameas true %}
+
+                                <span
+                                    class="
+                                        inline-flex rounded-full
+                                        bg-emerald-100 px-3 py-1
+                                        text-xs font-semibold
+                                        text-emerald-700
+                                    "
+                                >
+                                    Detectado
+                                </span>
+
+                            {% elif acesso.capacete_detectado is sameas false %}
+
+                                <span
+                                    class="
+                                        inline-flex rounded-full
+                                        bg-red-100 px-3 py-1
+                                        text-xs font-semibold text-red-700
+                                    "
+                                >
+                                    Não detectado
+                                </span>
+
+                            {% else %}
+
+                                <span
+                                    class="
+                                        inline-flex rounded-full
+                                        bg-slate-100 px-3 py-1
+                                        text-xs font-semibold text-slate-600
+                                    "
+                                >
+                                    Não verificado
+                                </span>
+
+                            {% endif %}
+
+                        </td>
+
+
+                        <td class="px-6 py-4">
+
+                            {% if acesso.oculos_detectado is sameas true %}
+
+                                <span
+                                    class="
+                                        inline-flex rounded-full
+                                        bg-emerald-100 px-3 py-1
+                                        text-xs font-semibold
+                                        text-emerald-700
+                                    "
+                                >
+                                    Detectado
+                                </span>
+
+                            {% elif acesso.oculos_detectado is sameas false %}
+
+                                <span
+                                    class="
+                                        inline-flex rounded-full
+                                        bg-red-100 px-3 py-1
+                                        text-xs font-semibold text-red-700
+                                    "
+                                >
+                                    Não detectado
+                                </span>
+
+                            {% else %}
+
+                                <span
+                                    class="
+                                        inline-flex rounded-full
+                                        bg-slate-100 px-3 py-1
+                                        text-xs font-semibold text-slate-600
+                                    "
+                                >
+                                    Não verificado
+                                </span>
+
+                            {% endif %}
+
+                        </td>
+
+
+                        <td class="px-6 py-4">
+
+                            <span
+                                class="
+                                    inline-flex rounded-full
+                                    px-3 py-1 text-xs font-semibold
+                                    {{
+                                        'bg-emerald-100 text-emerald-700'
+                                        if acesso.resultado == 'LIBERADO'
+                                        else
+                                        'bg-red-100 text-red-700'
+                                    }}
+                                "
+                            >
+                                {{ acesso.resultado }}
+                            </span>
+
+                        </td>
+
+                    </tr>
+
+                {% else %}
+
+                    <tr>
+
+                        <td
+                            colspan="5"
+                            class="
+                                px-6 py-14 text-center
+                                text-sm text-slate-400
+                            "
+                        >
+                            Nenhum acesso registrado.
+                        </td>
+
+                    </tr>
+
+                {% endfor %}
 
             </tbody>
 

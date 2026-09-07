@@ -47,3 +47,6 @@ storage/qrcodes/*
 # Modelos e pesos do YOLO
 backend/models/*
 !backend/models/.gitkeep
+
+# Dependências do Tailwind
+node_modules/

@@ -655,3 +655,113 @@ def registrar_acesso(
             "motivo": registro.motivo,
             "data_hora": registro.data_hora,
         }
+    # ============================================================
+# RESUMO DO DASHBOARD
+# ============================================================
+
+def obter_resumo_dashboard():
+    """Obtém os totais exibidos no dashboard."""
+
+    from sqlalchemy import func, select
+
+    from backend.app.modelos import (
+        Colaborador,
+        RegistroAcesso,
+    )
+    from backend.app.orm import SessaoLocal
+
+    with SessaoLocal() as sessao:
+        total_colaboradores = sessao.scalar(
+            select(func.count(Colaborador.id))
+        )
+
+        acessos_liberados = sessao.scalar(
+            select(func.count(RegistroAcesso.id)).where(
+                RegistroAcesso.resultado == "LIBERADO"
+            )
+        )
+
+        acessos_negados = sessao.scalar(
+            select(func.count(RegistroAcesso.id)).where(
+                RegistroAcesso.resultado == "NEGADO"
+            )
+        )
+
+        return {
+            "total_colaboradores": total_colaboradores or 0,
+            "acessos_liberados": acessos_liberados or 0,
+            "acessos_negados": acessos_negados or 0,
+        }
+
+
+# ============================================================
+# LISTAR REGISTROS DE ACESSO
+# ============================================================
+
+def listar_registros_acesso(limite=None):
+    """Lista os acessos mais recentes usando SQLAlchemy."""
+
+    if limite is not None:
+        if isinstance(limite, bool) or not isinstance(limite, int):
+            raise ValueError(
+                "O limite deve ser um número inteiro."
+            )
+
+        if limite <= 0:
+            raise ValueError(
+                "O limite deve ser maior que zero."
+            )
+
+    from sqlalchemy import select
+
+    from backend.app.modelos import (
+        Colaborador,
+        RegistroAcesso,
+    )
+    from backend.app.orm import SessaoLocal
+
+    with SessaoLocal() as sessao:
+        consulta = (
+            select(
+                RegistroAcesso.id,
+                RegistroAcesso.colaborador_id,
+                Colaborador.nome.label(
+                    "nome_colaborador"
+                ),
+                Colaborador.matricula.label(
+                    "matricula_colaborador"
+                ),
+                RegistroAcesso.cartao_id,
+                RegistroAcesso.codigo_qr_lido,
+                RegistroAcesso.qr_valido,
+                RegistroAcesso.capacete_detectado,
+                RegistroAcesso.oculos_detectado,
+                RegistroAcesso.confianca_capacete,
+                RegistroAcesso.confianca_oculos,
+                RegistroAcesso.resultado,
+                RegistroAcesso.motivo,
+                RegistroAcesso.data_hora,
+            )
+            .select_from(RegistroAcesso)
+            .outerjoin(
+                Colaborador,
+                Colaborador.id
+                == RegistroAcesso.colaborador_id,
+            )
+            .order_by(
+                RegistroAcesso.data_hora.desc(),
+                RegistroAcesso.id.desc(),
+            )
+        )
+
+        if limite is not None:
+            consulta = consulta.limit(limite)
+
+        resultados = sessao.execute(
+            consulta
+        ).mappings().all()
+
+        return [
+            dict(registro)
+            for registro in resultados
+        ]

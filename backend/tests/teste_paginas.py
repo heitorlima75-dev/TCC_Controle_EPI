@@ -128,7 +128,8 @@ def testar_validacao_do_formulario():
 
     assert resposta.status_code == 200
     assert b"O nome n\xc3\xa3o pode estar vazio." in resposta.data
-    assert b"modal-visivel" in resposta.data
+    assert b'data-modal="novo-colaborador"' in resposta.data
+    assert b'aria-hidden="false"' in resposta.data
 
     print("Validação do formulário funcionando.")
 

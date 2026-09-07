@@ -1,44 +1,99 @@
 document.addEventListener("DOMContentLoaded", () => {
-    const botaoAbrir = document.querySelector("[data-abrir-modal]");
-    const modal = document.querySelector("[data-modal]");
+    const botoesAbrir = document.querySelectorAll(
+        "[data-abrir-modal]"
+    );
 
-    if (!botaoAbrir || !modal) {
-        return;
+    const modais = document.querySelectorAll("[data-modal]");
+
+    function modalEstaAberto(modal) {
+        return modal.classList.contains("flex")
+            && !modal.classList.contains("hidden");
     }
 
-    const primeiroCampo = modal.querySelector("input");
-    const botoesFechar = modal.querySelectorAll("[data-fechar-modal]");
+    function atualizarRolagemPagina() {
+        const existeModalAberto = Array.from(modais).some(
+            modalEstaAberto
+        );
 
-    function abrirModal() {
-        modal.classList.add("modal-visivel");
+        document.body.classList.toggle(
+            "overflow-hidden",
+            existeModalAberto
+        );
+    }
+
+    function abrirModal(modal) {
+        modal.classList.remove("hidden");
+        modal.classList.add("flex");
         modal.setAttribute("aria-hidden", "false");
+
+        atualizarRolagemPagina();
+
+        const primeiroCampo = modal.querySelector(
+            "input, select, textarea, button"
+        );
+
         primeiroCampo?.focus();
     }
 
-    function fecharModal() {
-        modal.classList.remove("modal-visivel");
+    function fecharModal(modal) {
+        modal.classList.remove("flex");
+        modal.classList.add("hidden");
         modal.setAttribute("aria-hidden", "true");
-        botaoAbrir.focus();
+
+        atualizarRolagemPagina();
+
+        const nomeModal = modal.dataset.modal;
+
+        const botaoAbrir = document.querySelector(
+            `[data-abrir-modal="${nomeModal}"]`
+        );
+
+        botaoAbrir?.focus();
     }
 
-    botaoAbrir.addEventListener("click", abrirModal);
+    botoesAbrir.forEach((botao) => {
+        botao.addEventListener("click", () => {
+            const nomeModal = botao.dataset.abrirModal;
 
-    botoesFechar.forEach((botao) => {
-        botao.addEventListener("click", fecharModal);
+            const modal = document.querySelector(
+                `[data-modal="${nomeModal}"]`
+            );
+
+            if (modal) {
+                abrirModal(modal);
+            }
+        });
     });
 
-    modal.addEventListener("click", (evento) => {
-        if (evento.target === modal) {
-            fecharModal();
-        }
+    modais.forEach((modal) => {
+        const botoesFechar = modal.querySelectorAll(
+            "[data-fechar-modal]"
+        );
+
+        botoesFechar.forEach((botao) => {
+            botao.addEventListener("click", () => {
+                fecharModal(modal);
+            });
+        });
+
+        modal.addEventListener("click", (evento) => {
+            if (evento.target === modal) {
+                fecharModal(modal);
+            }
+        });
     });
 
     document.addEventListener("keydown", (evento) => {
-        if (
-            evento.key === "Escape"
-            && modal.classList.contains("modal-visivel")
-        ) {
-            fecharModal();
+        if (evento.key !== "Escape") {
+            return;
         }
+
+        modais.forEach((modal) => {
+            if (modalEstaAberto(modal)) {
+                fecharModal(modal);
+            }
+        });
     });
+
+    atualizarRolagemPagina();
 });

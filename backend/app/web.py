@@ -17,6 +17,8 @@ from backend.app.banco import (
     buscar_cartao_valido_por_colaborador,
     buscar_colaborador_por_id,
     listar_colaboradores_com_cartao,
+    listar_registros_acesso,
+    obter_resumo_dashboard,
 )
 from backend.app.cadastro_colaborador import (
     cadastrar_colaborador_com_qrcode,
@@ -42,17 +44,59 @@ def criar_app():
     # PÁGINA INICIAL / DASHBOARD
     # ========================================================
 
-    @app.route("/")
+    @app.get("/")
     def dashboard():
-        return render_template("dashboard.html")
+        erro = None
+        sistema_online = True
+
+        resumo = {
+            "total_colaboradores": 0,
+            "acessos_liberados": 0,
+            "acessos_negados": 0,
+        }
+
+        ultimos_acessos = []
+
+        try:
+            resumo = obter_resumo_dashboard()
+
+            ultimos_acessos = listar_registros_acesso(
+                limite=5
+            )
+
+        except Exception:
+            app.logger.exception(
+                "Erro ao carregar o dashboard."
+            )
+
+            sistema_online = False
+
+            erro = (
+                "Não foi possível carregar os dados "
+                "do dashboard. Verifique a conexão "
+                "com o banco de dados."
+            )
+
+        return render_template(
+            "dashboard.html",
+            resumo=resumo,
+            ultimos_acessos=ultimos_acessos,
+            sistema_online=sistema_online,
+            erro=erro,
+        )
 
     # ========================================================
     # COLABORADORES
     # ========================================================
 
-    @app.route("/colaboradores", methods=["GET", "POST"])
+    @app.route(
+        "/colaboradores",
+        methods=["GET", "POST"],
+    )
     def colaboradores():
         erro = None
+        mensagem = None
+        sistema_online = True
 
         dados_formulario = {
             "nome": "",
@@ -62,9 +106,18 @@ def criar_app():
 
         if request.method == "POST":
             dados_formulario = {
-                "nome": request.form.get("nome", "").strip(),
-                "setor": request.form.get("setor", "").strip(),
-                "funcao": request.form.get("funcao", "").strip(),
+                "nome": request.form.get(
+                    "nome",
+                    "",
+                ).strip(),
+                "setor": request.form.get(
+                    "setor",
+                    "",
+                ).strip(),
+                "funcao": request.form.get(
+                    "funcao",
+                    "",
+                ).strip(),
             }
 
             try:
@@ -78,7 +131,9 @@ def criar_app():
                     url_for(
                         "colaboradores",
                         cadastro="sucesso",
-                        matricula=resultado["colaborador"]["matricula"],
+                        matricula=(
+                            resultado["colaborador"]["matricula"]
+                        ),
                     )
                 )
 
@@ -87,8 +142,11 @@ def criar_app():
 
             except Exception:
                 app.logger.exception(
-                    "Erro ao cadastrar colaborador pelo frontend."
+                    "Erro ao cadastrar colaborador "
+                    "pelo frontend."
                 )
+
+                sistema_online = False
 
                 erro = (
                     "Não foi possível cadastrar o colaborador. "
@@ -96,7 +154,9 @@ def criar_app():
                 )
 
         try:
-            lista_colaboradores = listar_colaboradores_com_cartao()
+            lista_colaboradores = (
+                listar_colaboradores_com_cartao()
+            )
 
         except Exception:
             app.logger.exception(
@@ -104,6 +164,7 @@ def criar_app():
             )
 
             lista_colaboradores = []
+            sistema_online = False
 
             if erro is None:
                 erro = (
@@ -111,13 +172,15 @@ def criar_app():
                     "Verifique a conexão com o banco de dados."
                 )
 
-        mensagem = None
-
         if request.args.get("cadastro") == "sucesso":
-            matricula = request.args.get("matricula", "")
+            matricula = request.args.get(
+                "matricula",
+                "",
+            )
 
             mensagem = (
-                f"Colaborador {matricula} cadastrado com sucesso."
+                f"Colaborador {matricula} "
+                "cadastrado com sucesso."
                 if matricula
                 else "Colaborador cadastrado com sucesso."
             )
@@ -128,19 +191,25 @@ def criar_app():
             erro=erro,
             mensagem=mensagem,
             dados_formulario=dados_formulario,
-            abrir_modal=bool(erro and request.method == "POST"),
+            abrir_modal=bool(
+                erro and request.method == "POST"
+            ),
+            sistema_online=sistema_online,
         )
 
     # ========================================================
     # VISUALIZAÇÃO DO QR CODE
     # ========================================================
 
-    @app.get("/colaboradores/<int:colaborador_id>/qrcode")
+    @app.get(
+        "/colaboradores/<int:colaborador_id>/qrcode"
+    )
     def visualizar_qrcode(colaborador_id):
         colaborador = None
         imagem_qrcode = None
         erro = None
         status_http = 200
+        sistema_online = True
 
         try:
             colaborador = buscar_colaborador_por_id(
@@ -159,8 +228,10 @@ def criar_app():
                 status_http = 403
 
             else:
-                cartao = buscar_cartao_valido_por_colaborador(
-                    colaborador_id
+                cartao = (
+                    buscar_cartao_valido_por_colaborador(
+                        colaborador_id
+                    )
                 )
 
                 if cartao is None:
@@ -171,9 +242,8 @@ def criar_app():
                     status_http = 409
 
                 else:
-                    # Reproduz o QR Code já salvo no banco.
-                    # Não cria outro cartão nem altera seu código.
-                    # A imagem é montada apenas em memória.
+                    # Reproduz o QR Code salvo no banco.
+                    # Não cria outro cartão ou código.
                     with BytesIO() as buffer:
                         qrcode.make(
                             cartao["codigo_qr"]
@@ -188,13 +258,17 @@ def criar_app():
 
         except Exception:
             app.logger.exception(
-                "Erro ao visualizar QR Code do colaborador."
+                "Erro ao visualizar QR Code "
+                "do colaborador."
             )
+
+            sistema_online = False
 
             erro = (
                 "Não foi possível carregar o QR Code. "
                 "Tente novamente."
             )
+
             status_http = 503
 
         resposta = make_response(
@@ -203,13 +277,18 @@ def criar_app():
                 colaborador=colaborador,
                 imagem_qrcode=imagem_qrcode,
                 erro=erro,
+                sistema_online=sistema_online,
             ),
             status_http,
         )
 
-        # Evita armazenar a página do cartão em cache.
-        resposta.headers["Cache-Control"] = "no-store, private"
-        resposta.headers["Referrer-Policy"] = "no-referrer"
+        resposta.headers[
+            "Cache-Control"
+        ] = "no-store, private"
+
+        resposta.headers[
+            "Referrer-Policy"
+        ] = "no-referrer"
 
         return resposta
 
@@ -217,8 +296,33 @@ def criar_app():
     # ACESSOS
     # ========================================================
 
-    @app.route("/acessos")
+    @app.get("/acessos")
     def acessos():
-        return render_template("acessos.html")
+        erro = None
+        sistema_online = True
+        registros = []
+
+        try:
+            registros = listar_registros_acesso()
+
+        except Exception:
+            app.logger.exception(
+                "Erro ao carregar os registros de acesso."
+            )
+
+            sistema_online = False
+
+            erro = (
+                "Não foi possível carregar os registros "
+                "de acesso. Verifique a conexão com "
+                "o banco de dados."
+            )
+
+        return render_template(
+            "acessos.html",
+            acessos=registros,
+            sistema_online=sistema_online,
+            erro=erro,
+        )
 
     return app

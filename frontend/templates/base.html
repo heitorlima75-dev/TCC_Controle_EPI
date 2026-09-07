@@ -1,6 +1,33 @@
+{% macro link_menu(destino, texto) %}
+
+    <a
+        href="{{ url_for(destino) }}"
+        class="
+            block rounded-lg px-4 py-3 text-sm font-medium
+            transition-colors duration-200
+            {{
+                'bg-blue-600 text-white'
+                if request.endpoint == destino
+                else
+                'text-slate-300 hover:bg-slate-800 hover:text-white'
+            }}
+        "
+        {% if request.endpoint == destino %}
+            aria-current="page"
+        {% endif %}
+    >
+        {{ texto }}
+    </a>
+
+{% endmacro %}
+
+
 <!DOCTYPE html>
+
 <html lang="pt-BR">
+
 <head>
+
     <meta charset="UTF-8">
 
     <meta
@@ -10,85 +37,204 @@
 
     <title>
         {% block title %}
-        Controle de Acesso
+            Controle de Acesso
         {% endblock %}
     </title>
 
+    <!-- CSS compilado do Tailwind -->
     <link
         rel="stylesheet"
-        href="{{ url_for('static', filename='css/style.css') }}"
+        href="{{ url_for('static', filename='css/tailwind.css') }}"
     >
 
     <script
         src="{{ url_for('static', filename='js/dashboard.js') }}"
         defer
     ></script>
+
 </head>
 
-<body>
 
-    <aside class="sidebar">
+<body class="min-h-screen bg-slate-100 text-slate-900 antialiased">
 
-        <div class="sidebar-topo">
-            <h1>Controle EPI</h1>
-            <p>Sistema de Acesso</p>
-        </div>
-
-        <nav class="menu">
-
-            <a href="{{ url_for('dashboard') }}">
-                Dashboard
-            </a>
-
-            <a href="{{ url_for('colaboradores') }}">
-                Colaboradores
-            </a>
-
-            <a href="{{ url_for('acessos') }}">
-                Acessos
-            </a>
-
-        </nav>
-
-        <div class="sidebar-rodape">
-            <p>TCC - SENAI</p>
-        </div>
-
-    </aside>
+    {% set esta_online = sistema_online | default(true) %}
 
 
-    <main class="conteudo">
+    <div class="min-h-screen md:grid md:grid-cols-[260px_1fr]">
 
-        <header class="cabecalho">
+        <!-- Menu lateral para computador -->
+        <aside
+            class="
+                hidden min-h-screen flex-col
+                bg-slate-950 px-5 py-7 text-white
+                md:flex
+            "
+        >
 
-            <div>
-                <h2>
-                    {% block page_title %}
-                    Sistema de Controle de Acesso
-                    {% endblock %}
-                </h2>
+            <div class="mb-10">
 
-                <p>
-                    Verificação de colaboradores e EPIs
+                <h1 class="text-2xl font-bold tracking-tight">
+                    Controle EPI
+                </h1>
+
+                <p class="mt-1 text-sm text-slate-400">
+                    Sistema de Acesso
                 </p>
+
             </div>
 
-            <div class="status-sistema">
-                <span class="status-indicador"></span>
-                Sistema online
+
+            <nav
+                class="flex flex-col gap-2"
+                aria-label="Navegação principal"
+            >
+
+                {{ link_menu("dashboard", "Dashboard") }}
+
+                {{ link_menu("colaboradores", "Colaboradores") }}
+
+                {{ link_menu("acessos", "Acessos") }}
+
+            </nav>
+
+
+            <div
+                class="
+                    mt-auto border-t border-slate-800
+                    pt-5 text-sm text-slate-500
+                "
+            >
+                TCC — SENAI
             </div>
 
-        </header>
+        </aside>
 
 
-        <section class="pagina">
+        <main class="min-w-0">
 
-            {% block content %}
-            {% endblock %}
+            <!-- Cabeçalho -->
+            <header
+                class="
+                    border-b border-slate-200
+                    bg-white px-4 py-5
+                    sm:px-6 lg:px-8
+                "
+            >
 
-        </section>
+                <div
+                    class="
+                        mx-auto flex max-w-screen-2xl
+                        items-center justify-between gap-4
+                    "
+                >
 
-    </main>
+                    <div>
+
+                        <p
+                            class="
+                                mb-1 text-sm font-semibold
+                                text-blue-600 md:hidden
+                            "
+                        >
+                            Controle EPI
+                        </p>
+
+                        <h2
+                            class="
+                                text-xl font-bold tracking-tight
+                                text-slate-950 sm:text-2xl
+                            "
+                        >
+                            {% block page_title %}
+                                Sistema de Controle de Acesso
+                            {% endblock %}
+                        </h2>
+
+                        <p class="mt-1 text-sm text-slate-500">
+                            Verificação de colaboradores e EPIs
+                        </p>
+
+                    </div>
+
+
+                    <div
+                        class="
+                            flex shrink-0 items-center gap-2
+                            text-sm font-medium
+                            {{
+                                'text-emerald-600'
+                                if esta_online
+                                else
+                                'text-red-600'
+                            }}
+                        "
+                    >
+
+                        <span
+                            class="
+                                h-2.5 w-2.5 rounded-full
+                                {{
+                                    'bg-emerald-500'
+                                    if esta_online
+                                    else
+                                    'bg-red-500'
+                                }}
+                            "
+                        ></span>
+
+                        <span class="hidden sm:inline">
+                            {{
+                                "Sistema online"
+                                if esta_online
+                                else
+                                "Sistema offline"
+                            }}
+                        </span>
+
+                    </div>
+
+                </div>
+
+            </header>
+
+
+            <!-- Navegação para celular -->
+            <nav
+                class="
+                    flex gap-2 overflow-x-auto
+                    border-b border-slate-200
+                    bg-slate-950 px-4 py-3
+                    md:hidden
+                "
+                aria-label="Navegação móvel"
+            >
+
+                {{ link_menu("dashboard", "Dashboard") }}
+
+                {{ link_menu("colaboradores", "Colaboradores") }}
+
+                {{ link_menu("acessos", "Acessos") }}
+
+            </nav>
+
+
+            <!-- Conteúdo da página -->
+            <section
+                class="
+                    mx-auto max-w-screen-2xl
+                    p-4 sm:p-6 lg:p-8
+                "
+            >
+
+                {% block content %}
+                {% endblock %}
+
+            </section>
+
+        </main>
+
+    </div>
 
 </body>
+
 </html>
