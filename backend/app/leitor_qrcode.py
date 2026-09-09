@@ -3,6 +3,11 @@ import cv2
 from backend.app.banco import buscar_colaborador_por_qr
 
 
+STATUS_AGUARDANDO_QR = "AGUARDANDO_QR"
+STATUS_NAO_CADASTRADO = "NAO_CADASTRADO"
+STATUS_IDENTIFICADO = "IDENTIFICADO"
+
+
 def criar_detector_qrcode():
     """Cria e devolve o detector de QR Code do OpenCV."""
 
@@ -20,63 +25,104 @@ def ler_qrcode_no_frame(frame, detector=None):
     """
 
     if frame is None:
-        raise ValueError("O frame da câmera não pode ser vazio.")
+        raise ValueError(
+            "O frame da câmera não pode ser vazio."
+        )
+
+    if not hasattr(frame, "size") or frame.size == 0:
+        raise ValueError(
+            "O frame da câmera não possui uma imagem válida."
+        )
 
     if detector is None:
         detector = criar_detector_qrcode()
 
-    codigo_qr, pontos, _ = detector.detectAndDecode(frame)
+    try:
+        codigo_qr, pontos, _ = detector.detectAndDecode(
+            frame
+        )
+
+    except cv2.error as erro:
+        raise RuntimeError(
+            "O OpenCV não conseguiu processar o frame."
+        ) from erro
 
     codigo_qr = codigo_qr.strip() if codigo_qr else None
+
+    if codigo_qr == "":
+        codigo_qr = None
 
     return {
         "codigo_qr": codigo_qr,
         "pontos": pontos,
+    }
+
+
+def identificar_colaborador_por_codigo(
+    codigo_qr,
+    pontos=None,
+):
+    """
+    Consulta o colaborador correspondente a um código já lido.
+
+    Esta separação permite que a câmera leia todos os frames sem
+    consultar o banco em todos eles.
+    """
+
+    codigo_qr = codigo_qr.strip() if codigo_qr else None
+
+    if not codigo_qr:
+        return {
+            "status": STATUS_AGUARDANDO_QR,
+            "mensagem": "Aguardando apresentação do QR Code.",
+            "codigo_qr": None,
+            "qr_valido": None,
+            "pontos": pontos,
+            "colaborador": None,
+        }
+
+    colaborador = buscar_colaborador_por_qr(
+        codigo_qr
+    )
+
+    if colaborador is None:
+        return {
+            "status": STATUS_NAO_CADASTRADO,
+            "mensagem": (
+                "QR Code não cadastrado, cancelado "
+                "ou pertencente a um colaborador inativo."
+            ),
+            "codigo_qr": codigo_qr,
+            "qr_valido": False,
+            "pontos": pontos,
+            "colaborador": None,
+        }
+
+    return {
+        "status": STATUS_IDENTIFICADO,
+        "mensagem": (
+            f"Colaborador {colaborador['nome']} identificado."
+        ),
+        "codigo_qr": codigo_qr,
+        "qr_valido": True,
+        "pontos": pontos,
+        "colaborador": colaborador,
     }
 
 
 def identificar_colaborador_no_frame(frame, detector=None):
     """
-    Lê um QR Code no frame e procura o colaborador correspondente
-    no banco de dados.
+    Lê o QR Code no frame e consulta o banco configurado.
+
+    O banco é definido pelo DB_MODE no arquivo .env.
     """
 
     leitura = ler_qrcode_no_frame(
-        frame,
-        detector,
+        frame=frame,
+        detector=detector,
     )
 
-    codigo_qr = leitura["codigo_qr"]
-    pontos = leitura["pontos"]
-
-    # Nenhum QR encontrado
-    if codigo_qr is None:
-        return {
-            "status": "AGUARDANDO_QR",
-            "codigo_qr": None,
-            "pontos": pontos,
-            "colaborador": None,
-        }
-
-    # Procura o QR no PostgreSQL
-    colaborador = buscar_colaborador_por_qr(
-        codigo_qr
+    return identificar_colaborador_por_codigo(
+        codigo_qr=leitura["codigo_qr"],
+        pontos=leitura["pontos"],
     )
-
-    # QR existe fisicamente, mas não pertence
-    # a nenhum colaborador ativo.
-    if colaborador is None:
-        return {
-            "status": "NAO_CADASTRADO",
-            "codigo_qr": codigo_qr,
-            "pontos": pontos,
-            "colaborador": None,
-        }
-
-    # Colaborador identificado
-    return {
-        "status": "IDENTIFICADO",
-        "codigo_qr": codigo_qr,
-        "pontos": pontos,
-        "colaborador": colaborador,
-    }

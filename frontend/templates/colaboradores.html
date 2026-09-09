@@ -43,7 +43,7 @@ Colaboradores
             </h3>
 
             <p class="mt-1 text-sm text-slate-500">
-                Gerencie os colaboradores autorizados a utilizar o sistema.
+                Gerencie os colaboradores e seus cartões de acesso.
             </p>
         </div>
 
@@ -75,7 +75,7 @@ Colaboradores
 
     <div class="overflow-x-auto">
 
-        <table class="w-full min-w-[1080px] border-collapse">
+        <table class="w-full min-w-[1400px] border-collapse">
 
             <thead class="bg-slate-50">
                 <tr>
@@ -132,17 +132,25 @@ Colaboradores
                             {{ colaborador.funcao }}
                         </td>
 
+
                         <td class="whitespace-nowrap px-6 py-4">
+
                             {% if colaborador.ativo %}
+
                                 <span class="inline-flex rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-700">
                                     ATIVO
                                 </span>
+
                             {% else %}
+
                                 <span class="inline-flex rounded-full bg-red-100 px-2.5 py-1 text-xs font-semibold text-red-700">
                                     INATIVO
                                 </span>
+
                             {% endif %}
+
                         </td>
+
 
                         <td class="whitespace-nowrap px-6 py-4">
 
@@ -168,39 +176,105 @@ Colaboradores
 
                         </td>
 
-                        <td class="whitespace-nowrap px-6 py-4">
 
-                            {% if colaborador.ativo and colaborador.status_cartao == "VALIDO" %}
+                        <td class="px-6 py-4">
 
-                                <a
-                                    href="{{ url_for('visualizar_qrcode', colaborador_id=colaborador.id) }}"
-                                    class="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
-                                    aria-label="Visualizar QR Code de {{ colaborador.nome }}"
-                                >
-                                    <svg
-                                        class="h-4 w-4"
-                                        viewBox="0 0 24 24"
-                                        fill="none"
-                                        stroke="currentColor"
-                                        stroke-width="2"
-                                        aria-hidden="true"
+                            <div class="flex items-center gap-2">
+
+                                {% if colaborador.ativo and colaborador.status_cartao == "VALIDO" %}
+
+                                    <a
+                                        href="{{ url_for('visualizar_qrcode', colaborador_id=colaborador.id) }}"
+                                        class="inline-flex whitespace-nowrap items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                        aria-label="Visualizar QR Code de {{ colaborador.nome }}"
                                     >
-                                        <rect x="3" y="3" width="7" height="7"/>
-                                        <rect x="14" y="3" width="7" height="7"/>
-                                        <rect x="3" y="14" width="7" height="7"/>
-                                        <path d="M14 14h3v3h-3zM18 18h3v3h-3z"/>
-                                    </svg>
+                                        <svg
+                                            class="h-4 w-4"
+                                            viewBox="0 0 24 24"
+                                            fill="none"
+                                            stroke="currentColor"
+                                            stroke-width="2"
+                                            aria-hidden="true"
+                                        >
+                                            <rect x="3" y="3" width="7" height="7"/>
+                                            <rect x="14" y="3" width="7" height="7"/>
+                                            <rect x="3" y="14" width="7" height="7"/>
+                                            <path d="M14 14h3v3h-3zM18 18h3v3h-3z"/>
+                                        </svg>
 
-                                    Visualizar QR Code
-                                </a>
+                                        Ver QR
+                                    </a>
 
-                            {% else %}
 
-                                <span class="text-sm text-slate-400">
-                                    QR indisponível
-                                </span>
+                                    <form
+                                        method="post"
+                                        action="{{ url_for('reemitir_cartao_colaborador', colaborador_id=colaborador.id) }}"
+                                        onsubmit="return confirm('O cartão atual será cancelado e deixará de funcionar. Deseja continuar?');"
+                                    >
+                                        <input
+                                            type="hidden"
+                                            name="motivo"
+                                            value="Reemissão solicitada pelo painel administrativo."
+                                        >
 
-                            {% endif %}
+                                        <button
+                                            type="submit"
+                                            class="inline-flex whitespace-nowrap items-center justify-center rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-700 transition hover:bg-amber-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                                        >
+                                            Reemitir cartão
+                                        </button>
+                                    </form>
+
+                                {% else %}
+
+                                    <span class="whitespace-nowrap text-sm text-slate-400">
+                                        QR indisponível
+                                    </span>
+
+                                {% endif %}
+
+
+                                <form
+                                    method="post"
+                                    action="{{ url_for('alterar_status_colaborador', colaborador_id=colaborador.id) }}"
+                                    onsubmit="return confirm('{{ 'Deseja desativar este colaborador?' if colaborador.ativo else 'Deseja reativar este colaborador?' }}');"
+                                >
+
+                                    {% if colaborador.ativo %}
+
+                                        <input
+                                            type="hidden"
+                                            name="acao"
+                                            value="desativar"
+                                        >
+
+                                        <button
+                                            type="submit"
+                                            class="inline-flex whitespace-nowrap items-center justify-center rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm font-medium text-red-700 transition hover:bg-red-100 focus:outline-none focus:ring-2 focus:ring-red-500"
+                                        >
+                                            Desativar
+                                        </button>
+
+                                    {% else %}
+
+                                        <input
+                                            type="hidden"
+                                            name="acao"
+                                            value="ativar"
+                                        >
+
+                                        <button
+                                            type="submit"
+                                            class="inline-flex whitespace-nowrap items-center justify-center rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-700 transition hover:bg-emerald-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                                        >
+                                            Reativar
+                                        </button>
+
+                                    {% endif %}
+
+                                </form>
+
+                            </div>
 
                         </td>
 
@@ -337,7 +411,7 @@ Colaboradores
 
                 <button
                     type="button"
-                    class="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-400 focus:ring-offset-2"
+                    class="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-400"
                     data-fechar-modal
                 >
                     Cancelar
@@ -345,7 +419,7 @@ Colaboradores
 
                 <button
                     type="submit"
-                    class="inline-flex items-center justify-center rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+                    class="inline-flex items-center justify-center rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
                 >
                     Cadastrar colaborador
                 </button>

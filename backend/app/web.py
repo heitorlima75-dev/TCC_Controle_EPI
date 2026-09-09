@@ -16,12 +16,14 @@ from flask import (
 from backend.app.banco import (
     buscar_cartao_valido_por_colaborador,
     buscar_colaborador_por_id,
+    definir_status_colaborador,
     listar_colaboradores_com_cartao,
     listar_registros_acesso,
     obter_resumo_dashboard,
 )
 from backend.app.cadastro_colaborador import (
     cadastrar_colaborador_com_qrcode,
+    reemitir_cartao_com_qrcode,
 )
 
 
@@ -41,7 +43,7 @@ def criar_app():
     )
 
     # ========================================================
-    # PÁGINA INICIAL / DASHBOARD
+    # DASHBOARD
     # ========================================================
 
     @app.get("/")
@@ -142,11 +144,8 @@ def criar_app():
 
             except Exception:
                 app.logger.exception(
-                    "Erro ao cadastrar colaborador "
-                    "pelo frontend."
+                    "Erro ao cadastrar colaborador."
                 )
-
-                sistema_online = False
 
                 erro = (
                     "Não foi possível cadastrar o colaborador. "
@@ -160,7 +159,7 @@ def criar_app():
 
         except Exception:
             app.logger.exception(
-                "Erro ao listar colaboradores no frontend."
+                "Erro ao listar colaboradores."
             )
 
             lista_colaboradores = []
@@ -172,18 +171,55 @@ def criar_app():
                     "Verifique a conexão com o banco de dados."
                 )
 
-        if request.args.get("cadastro") == "sucesso":
-            matricula = request.args.get(
-                "matricula",
-                "",
-            )
+        matricula = request.args.get(
+            "matricula",
+            "",
+        )
 
+        if request.args.get("cadastro") == "sucesso":
             mensagem = (
                 f"Colaborador {matricula} "
                 "cadastrado com sucesso."
                 if matricula
                 else "Colaborador cadastrado com sucesso."
             )
+
+        acao = request.args.get("acao")
+
+        if acao == "ativado":
+            mensagem = (
+                f"Colaborador {matricula} reativado com sucesso."
+                if matricula
+                else "Colaborador reativado com sucesso."
+            )
+
+        elif acao == "desativado":
+            mensagem = (
+                f"Colaborador {matricula} desativado com sucesso."
+                if matricula
+                else "Colaborador desativado com sucesso."
+            )
+
+        cartao = request.args.get("cartao")
+
+        if cartao == "reemitido":
+            mensagem = (
+                f"Novo cartão emitido para {matricula}."
+                if matricula
+                else "Novo cartão emitido com sucesso."
+            )
+
+        elif cartao == "reemitido_sem_imagem":
+            mensagem = (
+                "O novo cartão foi emitido, mas a imagem "
+                "local não foi atualizada. O QR Code pode "
+                "ser visualizado normalmente pelo sistema."
+            )
+
+        erro_url = request.args.get("erro")
+
+        if erro_url and erro is None:
+            erro = erro_url
 
         return render_template(
             "colaboradores.html",
@@ -196,6 +232,134 @@ def criar_app():
             ),
             sistema_online=sistema_online,
         )
+
+    # ========================================================
+    # ATIVAR OU DESATIVAR COLABORADOR
+    # ========================================================
+
+    @app.post(
+        "/colaboradores/<int:colaborador_id>/status"
+    )
+    def alterar_status_colaborador(colaborador_id):
+        try:
+            acao = request.form.get(
+                "acao",
+                "",
+            ).strip().lower()
+
+            if acao not in {
+                "ativar",
+                "desativar",
+            }:
+                raise ValueError(
+                    "A ação informada é inválida."
+                )
+
+            novo_status = acao == "ativar"
+
+            colaborador = definir_status_colaborador(
+                colaborador_id=colaborador_id,
+                ativo=novo_status,
+            )
+
+            return redirect(
+                url_for(
+                    "colaboradores",
+                    acao=(
+                        "ativado"
+                        if novo_status
+                        else "desativado"
+                    ),
+                    matricula=colaborador["matricula"],
+                )
+            )
+
+        except ValueError as excecao:
+            return redirect(
+                url_for(
+                    "colaboradores",
+                    erro=str(excecao),
+                )
+            )
+
+        except Exception:
+            app.logger.exception(
+                "Erro ao alterar status do colaborador."
+            )
+
+            return redirect(
+                url_for(
+                    "colaboradores",
+                    erro=(
+                        "Não foi possível alterar o status "
+                        "do colaborador."
+                    ),
+                )
+            )
+
+    # ========================================================
+    # REEMITIR CARTÃO
+    # ========================================================
+
+    @app.post(
+        "/colaboradores/<int:colaborador_id>/reemitir-cartao"
+    )
+    def reemitir_cartao_colaborador(colaborador_id):
+        try:
+            motivo = request.form.get(
+                "motivo",
+                "",
+            ).strip()
+
+            if not motivo:
+                motivo = (
+                    "Reemissão solicitada pelo "
+                    "painel administrativo."
+                )
+
+            resultado = reemitir_cartao_com_qrcode(
+                colaborador_id=colaborador_id,
+                motivo=motivo,
+            )
+
+            colaborador = resultado["colaborador"]
+
+            situacao = (
+                "reemitido"
+                if resultado["imagem_atualizada"]
+                else "reemitido_sem_imagem"
+            )
+
+            return redirect(
+                url_for(
+                    "colaboradores",
+                    cartao=situacao,
+                    matricula=colaborador["matricula"],
+                )
+            )
+
+        except ValueError as excecao:
+            return redirect(
+                url_for(
+                    "colaboradores",
+                    erro=str(excecao),
+                )
+            )
+
+        except Exception:
+            app.logger.exception(
+                "Erro ao reemitir cartão."
+            )
+
+            return redirect(
+                url_for(
+                    "colaboradores",
+                    erro=(
+                        "Não foi possível reemitir "
+                        "o cartão do colaborador."
+                    ),
+                )
+            )
 
     # ========================================================
     # VISUALIZAÇÃO DO QR CODE
@@ -228,10 +392,8 @@ def criar_app():
                 status_http = 403
 
             else:
-                cartao = (
-                    buscar_cartao_valido_por_colaborador(
-                        colaborador_id
-                    )
+                cartao = buscar_cartao_valido_por_colaborador(
+                    colaborador_id
                 )
 
                 if cartao is None:
@@ -242,8 +404,6 @@ def criar_app():
                     status_http = 409
 
                 else:
-                    # Reproduz o QR Code salvo no banco.
-                    # Não cria outro cartão ou código.
                     with BytesIO() as buffer:
                         qrcode.make(
                             cartao["codigo_qr"]
@@ -258,8 +418,7 @@ def criar_app():
 
         except Exception:
             app.logger.exception(
-                "Erro ao visualizar QR Code "
-                "do colaborador."
+                "Erro ao visualizar QR Code."
             )
 
             sistema_online = False

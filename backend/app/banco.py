@@ -538,6 +538,153 @@ def invalidar_cartao(cartao_id, motivo):
 
         return _dados_cartao(cartao)
 
+        # ============================================================
+# SUBSTITUIR CARTÃO
+# ============================================================
+
+def substituir_cartao(
+    colaborador_id,
+    novo_codigo_qr,
+    motivo,
+):
+    """
+    Cancela o cartão atual e cria outro na mesma transação.
+
+    Se a criação do novo cartão falhar, o cancelamento
+    do cartão anterior também será desfeito.
+    """
+
+    if colaborador_id is None:
+        raise ValueError(
+            "O colaborador deve ser informado."
+        )
+
+    if novo_codigo_qr is None:
+        raise ValueError(
+            "O novo código QR deve ser informado."
+        )
+
+    novo_codigo_qr = str(
+        novo_codigo_qr
+    ).strip()
+
+    if not novo_codigo_qr:
+        raise ValueError(
+            "O novo código QR não pode estar vazio."
+        )
+
+    if len(novo_codigo_qr) > 100:
+        raise ValueError(
+            "O novo código QR deve ter "
+            "no máximo 100 caracteres."
+        )
+
+    if motivo is None:
+        raise ValueError(
+            "Informe o motivo da substituição."
+        )
+
+    motivo = str(motivo).strip()
+
+    if not motivo:
+        raise ValueError(
+            "Informe o motivo da substituição."
+        )
+
+    if len(motivo) > 255:
+        raise ValueError(
+            "O motivo deve ter no máximo 255 caracteres."
+        )
+
+    from backend.app.modelos import (
+        CartaoAcesso,
+        Colaborador,
+    )
+    from backend.app.orm import SessaoLocal
+
+    with SessaoLocal.begin() as sessao:
+        consulta_colaborador = (
+            select(Colaborador)
+            .where(
+                Colaborador.id == colaborador_id
+            )
+            .with_for_update()
+        )
+
+        colaborador = sessao.execute(
+            consulta_colaborador
+        ).scalar_one_or_none()
+
+        if colaborador is None:
+            raise ValueError(
+                "Colaborador não encontrado."
+            )
+
+        if not colaborador.ativo:
+            raise ValueError(
+                "Não é possível substituir o cartão "
+                "de um colaborador inativo."
+            )
+
+        consulta_cartao = (
+            select(CartaoAcesso)
+            .where(
+                CartaoAcesso.colaborador_id
+                == colaborador_id,
+                CartaoAcesso.status == "VALIDO",
+            )
+            .with_for_update()
+        )
+
+        cartao_anterior = sessao.execute(
+            consulta_cartao
+        ).scalar_one_or_none()
+
+        if cartao_anterior is None:
+            raise ValueError(
+                "O colaborador não possui "
+                "um cartão válido para substituir."
+            )
+
+        if (
+            cartao_anterior.codigo_qr
+            == novo_codigo_qr
+        ):
+            raise ValueError(
+                "O novo código QR deve ser diferente "
+                "do código atual."
+            )
+
+        cartao_anterior.status = "CANCELADO"
+        cartao_anterior.invalidado_em = (
+            func.current_timestamp()
+        )
+        cartao_anterior.motivo_invalidacao = motivo
+
+        # Atualiza primeiro para liberar o índice que permite
+        # somente um cartão válido por colaborador.
+        sessao.flush()
+        sessao.refresh(cartao_anterior)
+
+        cartao_novo = CartaoAcesso(
+            colaborador_id=colaborador.id,
+            codigo_qr=novo_codigo_qr,
+            status="VALIDO",
+        )
+
+        sessao.add(cartao_novo)
+        sessao.flush()
+        sessao.refresh(cartao_novo)
+
+        return {
+            "cartao_anterior": _dados_cartao(
+                cartao_anterior
+            ),
+            "cartao_novo": _dados_cartao(
+                cartao_novo
+            ),
+        }
+
 
 # ============================================================
 # REGISTRAR ACESSO
