@@ -14,3 +14,4 @@ qrcode==8.2
 Werkzeug==3.1.8
 SQLAlchemy==2.0.52
 alembic==1.19.1
+requests>=2.32,<3

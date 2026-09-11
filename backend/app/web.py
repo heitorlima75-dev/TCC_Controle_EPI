@@ -6,6 +6,7 @@ import qrcode
 
 from flask import (
     Flask,
+    jsonify,
     make_response,
     redirect,
     render_template,
@@ -14,8 +15,10 @@ from flask import (
 )
 
 from backend.app.banco import (
+    buscar_cartao_por_qr,
     buscar_cartao_valido_por_colaborador,
     buscar_colaborador_por_id,
+    conectar,
     definir_status_colaborador,
     listar_colaboradores_com_cartao,
     listar_registros_acesso,
@@ -41,6 +44,181 @@ def criar_app():
         template_folder=str(PASTA_TEMPLATES),
         static_folder=str(PASTA_STATIC),
     )
+
+    # ========================================================
+    # API - STATUS DO SISTEMA
+    # ========================================================
+
+    @app.get("/api/status")
+    def api_status():
+        conexao = None
+
+        try:
+            conexao = conectar()
+
+            with conexao.cursor() as cursor:
+                cursor.execute("SELECT 1;")
+                cursor.fetchone()
+
+            resposta = jsonify(
+                {
+                    "status": "online",
+                    "aplicacao": "controle_epi",
+                    "banco": "conectado",
+                }
+            )
+
+            resposta.headers["Cache-Control"] = "no-store"
+
+            return resposta, 200
+
+        except Exception:
+            app.logger.exception(
+                "Erro ao verificar o status da API."
+            )
+
+            resposta = jsonify(
+                {
+                    "status": "offline",
+                    "aplicacao": "controle_epi",
+                    "banco": "indisponivel",
+                }
+            )
+
+            resposta.headers["Cache-Control"] = "no-store"
+
+            return resposta, 503
+
+        finally:
+            if conexao is not None:
+                conexao.close()
+    # ========================================================
+    # API - VALIDAÇÃO DO QR CODE
+    # ========================================================
+
+    @app.post("/api/validar-qrcode")
+    def api_validar_qrcode():
+        try:
+            dados = request.get_json(silent=True)
+
+            if not isinstance(dados, dict):
+                return jsonify(
+                    {
+                        "status": "REQUISICAO_INVALIDA",
+                        "mensagem": (
+                            "Envie um objeto JSON com o campo "
+                            "codigo_qr."
+                        ),
+                        "qr_valido": False,
+                    }
+                ), 400
+
+            codigo_qr = dados.get("codigo_qr")
+
+            if codigo_qr is None:
+                codigo_qr = ""
+
+            codigo_qr = str(codigo_qr).strip()
+
+            if not codigo_qr:
+                return jsonify(
+                    {
+                        "status": "CODIGO_QR_OBRIGATORIO",
+                        "mensagem": (
+                            "O campo codigo_qr não pode "
+                            "estar vazio."
+                        ),
+                        "qr_valido": False,
+                    }
+                ), 400
+
+            if len(codigo_qr) > 100:
+                return jsonify(
+                    {
+                        "status": "CODIGO_QR_INVALIDO",
+                        "mensagem": (
+                            "O código do QR Code deve ter "
+                            "no máximo 100 caracteres."
+                        ),
+                        "qr_valido": False,
+                    }
+                ), 400
+
+            cartao = buscar_cartao_por_qr(codigo_qr)
+
+            if cartao is None:
+                return jsonify(
+                    {
+                        "status": "NAO_CADASTRADO",
+                        "mensagem": "QR Code não cadastrado.",
+                        "qr_valido": False,
+                        "colaborador": None,
+                    }
+                ), 404
+
+            if cartao["status_cartao"] != "VALIDO":
+                return jsonify(
+                    {
+                        "status": "CARTAO_CANCELADO",
+                        "mensagem": (
+                            "Este cartão foi cancelado e não "
+                            "pode identificar o colaborador."
+                        ),
+                        "qr_valido": False,
+                        "colaborador": None,
+                    }
+                ), 403
+
+            if not cartao["colaborador_ativo"]:
+                return jsonify(
+                    {
+                        "status": "COLABORADOR_INATIVO",
+                        "mensagem": (
+                            "O colaborador vinculado ao cartão "
+                            "está inativo."
+                        ),
+                        "qr_valido": False,
+                        "colaborador": None,
+                    }
+                ), 403
+
+            return jsonify(
+                {
+                    "status": "IDENTIFICADO",
+                    "mensagem": (
+                        f"Colaborador {cartao['nome']} "
+                        "identificado."
+                    ),
+                    "qr_valido": True,
+                    "colaborador": {
+                        "id": cartao["colaborador_id"],
+                        "nome": cartao["nome"],
+                        "matricula": cartao["matricula"],
+                        "setor": cartao["setor"],
+                        "funcao": cartao["funcao"],
+                    },
+                    "cartao": {
+                        "id": cartao["cartao_id"],
+                        "status": cartao["status_cartao"],
+                    },
+                }
+            ), 200
+
+        except Exception:
+            app.logger.exception(
+                "Erro ao validar QR Code pela API."
+            )
+
+            return jsonify(
+                {
+                    "status": "ERRO_INTERNO",
+                    "mensagem": (
+                        "Não foi possível validar o QR Code. "
+                        "Verifique a conexão com o banco."
+                    ),
+                    "qr_valido": False,
+                }
+            ), 503                
 
     # ========================================================
     # DASHBOARD
