@@ -147,21 +147,45 @@ TCC_Controle_EPI/
 
 Para executar o projeto, instale:
 
-* Python 3.10
+* Python 3.10.x
+* Versão recomendada: Python 3.10.11
 * PostgreSQL
 * Node.js
 * npm
 * Git
-* Webcam, para os testes visuais
+* Webcam para os testes visuais
 
-Não é necessário instalar o Neon no computador. O Neon é acessado por meio da URL de conexão PostgreSQL.
+O projeto foi desenvolvido e testado com Python 3.10. Não é recomendado utilizar diretamente versões como Python 3.12, 3.13 ou 3.14, pois algumas dependências de visão computacional e banco de dados podem apresentar incompatibilidades.
+
+Caso existam diferentes versões do Python instaladas no computador, utilize o Python Launcher do Windows para selecionar explicitamente a versão 3.10.
+
+Não é necessário instalar o Neon no computador. O Neon é acessado utilizando uma URL de conexão PostgreSQL.
+
 
 ## Instalação
 
-Na pasta principal do projeto, crie o ambiente virtual:
+Primeiro, confira as versões do Python instaladas no Windows:
 
 ```powershell
-python -m venv venv
+py -0p
+```
+
+Confirme que o Python 3.10 está disponível:
+
+```powershell
+py -3.10 --version
+```
+
+Resultado esperado:
+
+```text
+Python 3.10.x
+```
+
+Crie o ambiente virtual utilizando explicitamente o Python 3.10:
+
+```powershell
+py -3.10 -m venv venv
 ```
 
 Ative o ambiente:
@@ -170,7 +194,31 @@ Ative o ambiente:
 venv\Scripts\activate
 ```
 
-Instale as dependências Python:
+Confirme a versão dentro do ambiente virtual:
+
+```powershell
+python --version
+```
+
+O resultado precisa começar com:
+
+```text
+Python 3.10
+```
+
+Confira também qual executável está sendo utilizado:
+
+```powershell
+python -c "import sys; print(sys.executable); print(sys.version)"
+```
+
+O caminho apresentado deve apontar para:
+
+```text
+TCC_Controle_EPI\venv\Scripts\python.exe
+```
+
+Somente depois dessa confirmação instale as dependências:
 
 ```powershell
 python -m pip install --upgrade pip
@@ -188,6 +236,33 @@ Compile o CSS:
 ```powershell
 npm run tailwind:build
 ```
+## Computadores com outras versões do Python
+
+Se o comando abaixo mostrar uma versão diferente da 3.10:
+
+```powershell
+python --version
+```
+
+não instale as dependências nesse ambiente virtual.
+
+Um ambiente virtual criado com Python 3.12, 3.13 ou 3.14 não muda de versão quando o Python 3.10 é instalado. Nesse caso, será necessário remover ou renomear o ambiente `venv` antigo e criar outro utilizando:
+
+```powershell
+py -3.10 -m venv venv
+```
+
+Depois, ative o novo ambiente e confirme:
+
+```powershell
+venv\Scripts\activate
+python --version
+```
+
+Se o comando `py -3.10` não for reconhecido, instale o Python 3.10.x antes de continuar.
+
+Cada computador utilizado no desenvolvimento precisa criar seu próprio ambiente virtual. A pasta `venv` não deve ser enviada ao GitHub.
+
 
 ## Configuração do ambiente
 
