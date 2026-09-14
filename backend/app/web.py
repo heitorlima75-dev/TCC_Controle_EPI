@@ -26,6 +26,7 @@ from backend.app.banco import (
     listar_colaboradores_com_cartao,
     listar_registros_acesso,
     obter_resumo_dashboard,
+    registrar_acesso,
 )
 from backend.app.cadastro_colaborador import (
     cadastrar_colaborador_com_qrcode,
@@ -316,6 +317,227 @@ def criar_app():
                         "Verifique a conexão com o banco."
                     ),
                     "qr_valido": False,
+                }
+            ), 503
+
+            # ========================================================
+    # API - REGISTRO DE ACESSO
+    # ========================================================
+
+    @app.post("/api/registrar-acesso")
+    @exigir_chave_api
+    def api_registrar_acesso():
+        """
+        Registra o resultado da verificação dos EPIs.
+
+        O cliente informa somente as detecções.
+        A API valida novamente o QR Code e determina
+        se o acesso será liberado ou negado.
+        """
+
+        try:
+            dados = request.get_json(silent=True)
+
+            if not isinstance(dados, dict):
+                return jsonify(
+                    {
+                        "status": "REQUISICAO_INVALIDA",
+                        "mensagem": (
+                            "Envie um objeto JSON com os "
+                            "dados da verificação."
+                        ),
+                    }
+                ), 400
+
+            codigo_qr = str(
+                dados.get("codigo_qr", "")
+            ).strip()
+
+            if not codigo_qr:
+                return jsonify(
+                    {
+                        "status": "CODIGO_QR_OBRIGATORIO",
+                        "mensagem": (
+                            "O campo codigo_qr não pode "
+                            "estar vazio."
+                        ),
+                    }
+                ), 400
+
+            if len(codigo_qr) > 100:
+                return jsonify(
+                    {
+                        "status": "CODIGO_QR_INVALIDO",
+                        "mensagem": (
+                            "O código do QR Code deve ter "
+                            "no máximo 100 caracteres."
+                        ),
+                    }
+                ), 400
+
+            capacete_detectado = dados.get(
+                "capacete_detectado"
+            )
+
+            oculos_detectado = dados.get(
+                "oculos_detectado"
+            )
+
+            if not isinstance(
+                capacete_detectado,
+                bool,
+            ):
+                return jsonify(
+                    {
+                        "status": "DETECCAO_INVALIDA",
+                        "mensagem": (
+                            "capacete_detectado deve ser "
+                            "true ou false."
+                        ),
+                    }
+                ), 400
+
+            if not isinstance(
+                oculos_detectado,
+                bool,
+            ):
+                return jsonify(
+                    {
+                        "status": "DETECCAO_INVALIDA",
+                        "mensagem": (
+                            "oculos_detectado deve ser "
+                            "true ou false."
+                        ),
+                    }
+                ), 400
+
+            confianca_capacete = dados.get(
+                "confianca_capacete"
+            )
+
+            confianca_oculos = dados.get(
+                "confianca_oculos"
+            )
+
+            cartao = buscar_cartao_por_qr(
+                codigo_qr
+            )
+
+            colaborador_id = None
+            cartao_id = None
+            qr_valido = False
+            resultado = "NEGADO"
+
+            if cartao is None:
+                motivo = "QR Code não cadastrado."
+
+            else:
+                colaborador_id = cartao[
+                    "colaborador_id"
+                ]
+
+                cartao_id = cartao[
+                    "cartao_id"
+                ]
+
+                if cartao["status_cartao"] != "VALIDO":
+                    motivo = "Cartão cancelado."
+
+                elif not cartao["colaborador_ativo"]:
+                    motivo = "Colaborador inativo."
+
+                else:
+                    qr_valido = True
+
+                    if (
+                        capacete_detectado
+                        and oculos_detectado
+                    ):
+                        resultado = "LIBERADO"
+                        motivo = (
+                            "Todos os EPIs obrigatórios "
+                            "foram detectados."
+                        )
+
+                    else:
+                        epis_ausentes = []
+
+                        if not capacete_detectado:
+                            epis_ausentes.append(
+                                "capacete"
+                            )
+
+                        if not oculos_detectado:
+                            epis_ausentes.append(
+                                "óculos"
+                            )
+
+                        motivo = (
+                            "EPI não detectado: "
+                            + ", ".join(epis_ausentes)
+                            + "."
+                        )
+
+            registro = registrar_acesso(
+                codigo_qr_lido=codigo_qr,
+                qr_valido=qr_valido,
+                resultado=resultado,
+                motivo=motivo,
+                colaborador_id=colaborador_id,
+                cartao_id=cartao_id,
+                capacete_detectado=capacete_detectado,
+                oculos_detectado=oculos_detectado,
+                confianca_capacete=confianca_capacete,
+                confianca_oculos=confianca_oculos,
+            )
+
+            return jsonify(
+                {
+                    "status": "ACESSO_REGISTRADO",
+                    "mensagem": motivo,
+                    "registro": {
+                        "id": registro["id"],
+                        "resultado": registro["resultado"],
+                        "qr_valido": registro["qr_valido"],
+                        "colaborador_id": (
+                            registro["colaborador_id"]
+                        ),
+                        "cartao_id": registro["cartao_id"],
+                        "capacete_detectado": (
+                            registro["capacete_detectado"]
+                        ),
+                        "oculos_detectado": (
+                            registro["oculos_detectado"]
+                        ),
+                        "data_hora": (
+                            registro["data_hora"].isoformat()
+                            if registro["data_hora"]
+                            else None
+                        ),
+                    },
+                }
+            ), 201
+
+        except ValueError as excecao:
+            return jsonify(
+                {
+                    "status": "DADOS_INVALIDOS",
+                    "mensagem": str(excecao),
+                }
+            ), 400
+
+        except Exception:
+            app.logger.exception(
+                "Erro ao registrar acesso pela API."
+            )
+
+            return jsonify(
+                {
+                    "status": "ERRO_INTERNO",
+                    "mensagem": (
+                        "Não foi possível registrar "
+                        "o acesso."
+                    ),
                 }
             ), 503                
 

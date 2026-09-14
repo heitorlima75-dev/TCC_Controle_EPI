@@ -82,41 +82,21 @@ def obter_chave_api():
     return chave
 
 
-def validar_qrcode_api(codigo_qr):
-    """
-    Envia um QR Code para validação pela API Flask.
-
-    Respostas 403 e 404 representam recusas normais.
-    Falhas de rede retornam API_INDISPONIVEL.
-    """
-
-    if codigo_qr is None:
-        codigo_qr = ""
-
-    codigo_qr = str(codigo_qr).strip()
-
-    if not codigo_qr:
-        raise ValueError(
-            "O código do QR Code não pode estar vazio."
-        )
-
-    if len(codigo_qr) > 100:
-        raise ValueError(
-            "O código do QR Code deve ter no máximo "
-            "100 caracteres."
-        )
+def enviar_requisicao_api(
+    caminho,
+    dados,
+):
+    """Envia uma requisição POST autenticada para a API."""
 
     url = (
         f"{obter_url_api()}"
-        "/api/validar-qrcode"
+        f"{caminho}"
     )
 
     try:
         resposta = requests.post(
             url,
-            json={
-                "codigo_qr": codigo_qr,
-            },
+            json=dados,
             headers={
                 "Authorization": (
                     f"Bearer {obter_chave_api()}"
@@ -137,7 +117,7 @@ def validar_qrcode_api(codigo_qr):
         }
 
     try:
-        dados = resposta.json()
+        conteudo = resposta.json()
 
     except ValueError:
         return {
@@ -149,7 +129,7 @@ def validar_qrcode_api(codigo_qr):
             "http_status": resposta.status_code,
         }
 
-    if not isinstance(dados, dict):
+    if not isinstance(conteudo, dict):
         return {
             "status": "RESPOSTA_INVALIDA",
             "mensagem": (
@@ -159,6 +139,144 @@ def validar_qrcode_api(codigo_qr):
             "http_status": resposta.status_code,
         }
 
-    dados["http_status"] = resposta.status_code
+    conteudo["http_status"] = resposta.status_code
 
-    return dados
+    return conteudo
+
+
+def validar_codigo_qr(codigo_qr):
+    """Valida e normaliza um código QR."""
+
+    if codigo_qr is None:
+        codigo_qr = ""
+
+    codigo_qr = str(codigo_qr).strip()
+
+    if not codigo_qr:
+        raise ValueError(
+            "O código do QR Code não pode estar vazio."
+        )
+
+    if len(codigo_qr) > 100:
+        raise ValueError(
+            "O código do QR Code deve ter no máximo "
+            "100 caracteres."
+        )
+
+    return codigo_qr
+
+
+def validar_confianca(
+    valor,
+    nome,
+):
+    """Valida uma confiança opcional entre zero e um."""
+
+    if valor is None:
+        return None
+
+    if isinstance(valor, bool):
+        raise ValueError(
+            f"{nome} deve ser um número entre 0 e 1."
+        )
+
+    try:
+        valor = float(valor)
+
+    except (TypeError, ValueError, OverflowError) as erro:
+        raise ValueError(
+            f"{nome} deve ser um número entre 0 e 1."
+        ) from erro
+
+    if not 0 <= valor <= 1:
+        raise ValueError(
+            f"{nome} deve ser um número entre 0 e 1."
+        )
+
+    return valor
+
+
+def validar_qrcode_api(codigo_qr):
+    """
+    Envia um QR Code para validação pela API Flask.
+
+    Respostas 403 e 404 representam recusas normais.
+    Falhas de rede retornam API_INDISPONIVEL.
+    """
+
+    codigo_qr = validar_codigo_qr(
+        codigo_qr
+    )
+
+    return enviar_requisicao_api(
+        caminho="/api/validar-qrcode",
+        dados={
+            "codigo_qr": codigo_qr,
+        },
+    )
+
+
+def registrar_acesso_api(
+    codigo_qr,
+    capacete_detectado,
+    oculos_detectado,
+    confianca_capacete=None,
+    confianca_oculos=None,
+):
+    """
+    Envia para a API o resultado da verificação dos EPIs.
+
+    A decisão final de LIBERADO ou NEGADO é calculada
+    pelo backend, e não pelo cliente da câmera.
+    """
+
+    codigo_qr = validar_codigo_qr(
+        codigo_qr
+    )
+
+    if not isinstance(
+        capacete_detectado,
+        bool,
+    ):
+        raise ValueError(
+            "capacete_detectado deve ser "
+            "True ou False."
+        )
+
+    if not isinstance(
+        oculos_detectado,
+        bool,
+    ):
+        raise ValueError(
+            "oculos_detectado deve ser "
+            "True ou False."
+        )
+
+    confianca_capacete = validar_confianca(
+        confianca_capacete,
+        "A confiança do capacete",
+    )
+
+    confianca_oculos = validar_confianca(
+        confianca_oculos,
+        "A confiança dos óculos",
+    )
+
+    return enviar_requisicao_api(
+        caminho="/api/registrar-acesso",
+        dados={
+            "codigo_qr": codigo_qr,
+            "capacete_detectado": (
+                capacete_detectado
+            ),
+            "oculos_detectado": (
+                oculos_detectado
+            ),
+            "confianca_capacete": (
+                confianca_capacete
+            ),
+            "confianca_oculos": (
+                confianca_oculos
+            ),
+        },
+    )
