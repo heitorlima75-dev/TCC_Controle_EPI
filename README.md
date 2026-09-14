@@ -1,123 +1,108 @@
-# Sistema de Controle de Acesso com Verificação de EPIs
+# Controle de Acesso com Verificação de EPIs
 
-Projeto de Trabalho de Conclusão de Curso desenvolvido no curso de Tecnologia em Automação Industrial do SENAI Mariano Ferraz.
+Sistema desenvolvido como Trabalho de Conclusão de Curso no SENAI, voltado ao controle de acesso em ambientes industriais.
 
-O sistema realiza a identificação de colaboradores por QR Code e, futuramente, verificará automaticamente o uso de capacete de segurança e óculos de proteção por meio de visão computacional com YOLO.
+O sistema identifica o colaborador por QR Code, valida seu cartão de acesso e registra se os equipamentos de proteção individual foram detectados. Os EPIs definidos inicialmente são capacete de segurança e óculos de proteção.
 
-## Integrantes
-
-- Heitor Lima Quaia
-- Gustavo Luiz de Souza
-- Emanuel Feitosa de Paula
-- Gustavo Ferreira de Souza
-
-## Professor
-
-Rogério Souza de Lacerda
-
-## Objetivo do projeto
-
-Desenvolver um sistema de controle de acesso para ambientes industriais capaz de:
-
-1. Identificar o colaborador por QR Code.
-2. Verificar se o cartão está válido.
-3. Verificar se o colaborador está ativo.
-4. Detectar capacete e óculos de proteção.
-5. Liberar ou negar o acesso.
-6. Registrar a tentativa no banco de dados.
-7. Enviar o resultado ao ESP32 utilizando MQTT.
-8. Acionar LEDs e servo motor.
-9. Exibir colaboradores e acessos em um dashboard web.
-
-## Fluxo planejado
-
-```mermaid
-flowchart TD
-    A[QR Code do colaborador] --> B[Câmera e OpenCV]
-    B --> C[Cliente HTTP local]
-    C --> D[API Flask]
-    D --> E[PostgreSQL local ou Neon]
-    D --> F[Verificação de EPIs com YOLO]
-    F --> G[Registro de acesso]
-    G --> H[MQTT e ESP32]
-    H --> I[LEDs e servo motor]
-```
-
-## Estado atual
+## Situação atual
 
 Atualmente, o projeto possui:
 
-- Banco PostgreSQL local e Neon.
-- Seleção do banco pelo arquivo `.env`.
-- ORM com SQLAlchemy.
-- Migrações com Alembic.
-- Cadastro de colaboradores.
-- Matrícula automática.
-- Geração de QR Code exclusivo.
-- Emissão e reemissão de cartões.
-- Cancelamento do cartão anterior.
-- Ativação e desativação de colaboradores.
-- Leitura de QR Code com OpenCV.
-- Leitura de QR Code pela webcam.
-- Dashboard desenvolvido com Flask e Tailwind CSS.
-- Listagem de colaboradores e cartões.
-- Página de visualização do QR Code.
-- Histórico de acessos preparado.
-- API de status do sistema.
-- API de validação do QR Code.
-- Cliente HTTP para comunicação da câmera.
-- Monitoramento da câmera utilizando a API.
-- Tratamento de falhas temporárias de comunicação.
-- Testes automatizados e visuais.
+* Cadastro de colaboradores.
+* Matrícula gerada automaticamente pelo PostgreSQL.
+* Emissão e reemissão de cartões com QR Code.
+* Cancelamento automático do cartão anterior.
+* Ativação e desativação de colaboradores.
+* Leitura de QR Code pela webcam com OpenCV.
+* Validação do QR Code por API HTTP.
+* API protegida por chave Bearer.
+* Registro de acessos liberados e negados.
+* Dashboard conectado ao banco.
+* Histórico de acessos.
+* Login administrativo.
+* Sessões seguras.
+* Proteção CSRF nos formulários.
+* Banco PostgreSQL local ou Neon.
+* ORM com SQLAlchemy.
+* Migrações com Alembic.
+* Interface construída com Tailwind CSS.
+* Testes automatizados sem alteração dos dados reais.
 
-A integração com YOLO, MQTT e ESP32 ainda será implementada.
+A detecção real dos EPIs com YOLO será implementada em uma etapa posterior. Atualmente, os resultados de capacete e óculos podem ser simulados para testar o fluxo completo.
+
+## Arquitetura do sistema
+
+```mermaid
+flowchart TD
+    A["Câmera e OpenCV"] --> B["Cliente HTTP local"]
+    B --> C["API Flask protegida"]
+    C --> D["SQLAlchemy ORM"]
+    D --> E["PostgreSQL local ou Neon"]
+    E --> F["Dashboard administrativo"]
+```
+
+Na arquitetura final:
+
+1. A câmera lê o QR Code.
+2. O cliente local envia o código para a API.
+3. A API valida a `API_KEY`.
+4. O backend consulta o cartão no banco.
+5. O YOLO verificará capacete e óculos.
+6. O backend calculará `LIBERADO` ou `NEGADO`.
+7. O resultado será salvo no banco.
+8. O dashboard exibirá o registro.
+9. O ESP32 receberá o comando por MQTT.
 
 ## Tecnologias utilizadas
 
 ### Backend
 
-- Python 3.10
-- Flask
-- SQLAlchemy
-- Alembic
-- psycopg2
-- python-dotenv
-- Requests
+* Python 3.10
+* Flask
+* Flask-WTF
+* SQLAlchemy 2
+* Alembic
+* Psycopg2
+* Python-dotenv
+* Werkzeug
 
 ### Banco de dados
 
-- PostgreSQL local
-- Neon PostgreSQL
+* PostgreSQL local
+* Neon PostgreSQL
 
-### Visão computacional
+### Visão e QR Code
 
-- OpenCV
-- NumPy
-- QRCode
-- Pillow
-- YOLO — próxima etapa
+* OpenCV
+* QRCode
+* Pillow
+* NumPy
 
 ### Frontend
 
-- HTML
-- Jinja2
-- JavaScript
-- Tailwind CSS 4
+* HTML
+* Jinja2
+* JavaScript
+* Tailwind CSS 4
 
-### IoT — próxima etapa
+### Tecnologias planejadas
 
-- MQTT
-- ESP32
-- LEDs
-- Servo motor
+* YOLO com Ultralytics
+* MQTT
+* ESP32
+* Servo motor
+* LEDs de sinalização
+* Render
+* Executável local para câmera e YOLO
 
 ## Estrutura principal
 
 ```text
 TCC_Controle_EPI/
-│
+├── arduino/
 ├── backend/
 │   ├── app/
+│   │   ├── autenticacao.py
 │   │   ├── banco.py
 │   │   ├── cadastro_colaborador.py
 │   │   ├── cliente_api.py
@@ -127,118 +112,110 @@ TCC_Controle_EPI/
 │   │   ├── monitoramento_camera.py
 │   │   ├── orm.py
 │   │   └── web.py
-│   │
 │   ├── migrations/
 │   │   └── versions/
-│   │       └── 0001_estrutura_inicial.py
-│   │
 │   └── tests/
-│
 ├── frontend/
 │   ├── static/
 │   │   ├── css/
 │   │   │   └── tailwind.css
 │   │   └── js/
 │   │       └── dashboard.js
-│   │
 │   ├── styles/
 │   │   └── input.css
-│   │
 │   └── templates/
-│       ├── base.html
-│       ├── dashboard.html
-│       ├── colaboradores.html
 │       ├── acessos.html
+│       ├── base.html
+│       ├── colaboradores.html
+│       ├── dashboard.html
+│       ├── login.html
 │       └── qrcode_colaborador.html
-│
 ├── storage/
 │   └── qrcodes/
-│
-├── arduino/
-├── relatorios/
+├── vision/
+├── .env
+├── .env.example
 ├── alembic.ini
 ├── executar.py
-├── wsgi.py
-├── requirements.txt
-├── requirements-render.txt
 ├── package.json
-├── package-lock.json
-├── .env.example
-├── .gitignore
-└── README.md
+├── requirements.txt
+├── README.md
+└── wsgi.py
 ```
 
 ## Pré-requisitos
 
-Antes de executar o projeto, é necessário possuir:
+Para executar o projeto, instale:
 
-- Python 3.10
-- PostgreSQL, caso utilize banco local
-- Node.js
-- npm
-- Webcam
-- Acesso ao projeto Neon, caso utilize o banco online
+* Python 3.10
+* PostgreSQL
+* Node.js
+* npm
+* Git
+* Webcam, para os testes visuais
 
-## Instalação das dependências Python
+Não é necessário instalar o Neon no computador. O Neon é acessado por meio da URL de conexão PostgreSQL.
 
-Com o ambiente virtual já ativado, execute:
+## Instalação
+
+Na pasta principal do projeto, crie o ambiente virtual:
+
+```powershell
+python -m venv venv
+```
+
+Ative o ambiente:
+
+```powershell
+venv\Scripts\activate
+```
+
+Instale as dependências Python:
 
 ```powershell
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 ```
 
-A instalação pelo `requirements.txt` adiciona somente as bibliotecas que estiverem faltando.
-
-## Instalação das dependências do Tailwind
-
-Execute:
+Instale as dependências do Tailwind:
 
 ```powershell
 npm install
 ```
 
-Depois compile o Tailwind:
+Compile o CSS:
 
 ```powershell
 npm run tailwind:build
-```
-
-Durante alterações visuais, utilize:
-
-```powershell
-npm run tailwind:watch
 ```
 
 ## Configuração do ambiente
 
 Crie um arquivo `.env` na raiz do projeto.
 
-Não envie o `.env` para o GitHub.
-
 Exemplo:
 
 ```env
-DB_MODE=neon
+DB_MODE=local
 
-DATABASE_URL_LOCAL=postgresql://postgres:SENHA_LOCAL@localhost:5432/controle_epi
+DATABASE_URL_LOCAL=postgresql://postgres:SENHA@localhost:5432/controle_epi
 DATABASE_URL_NEON=postgresql://USUARIO:SENHA@HOST/neondb?sslmode=require
 
 CAMERA_INDEX=0
 
 API_BASE_URL=http://127.0.0.1:5000
 API_TIMEOUT=10
+API_KEY=
+
+SECRET_KEY=
+ADMIN_USERNAME=admin
+ADMIN_PASSWORD_HASH=
+SESSION_COOKIE_SECURE=false
 ```
 
-Substitua os valores de exemplo pelas credenciais corretas.
+Nunca envie o arquivo `.env` ao GitHub.
 
-## Seleção do banco de dados
-
-Para utilizar o Neon:
-
-```env
-DB_MODE=neon
-```
+## Banco local e Neon
 
 Para utilizar o PostgreSQL local:
 
@@ -246,72 +223,82 @@ Para utilizar o PostgreSQL local:
 DB_MODE=local
 ```
 
-O sistema seleciona automaticamente a URL correspondente.
-
-Não é necessário alterar os arquivos Python.
-
-## Diferença entre DB_MODE e API_BASE_URL
-
-As duas configurações possuem funções diferentes.
-
-### DB_MODE
-
-Define qual banco será usado pelo Flask:
+Para utilizar o Neon:
 
 ```env
 DB_MODE=neon
 ```
 
-ou:
+As duas conexões representam bancos separados. Um colaborador cadastrado localmente não aparecerá automaticamente no Neon e vice-versa.
 
-```env
-DB_MODE=local
+Saltos na matrícula, como passar de `COL-000003` para `COL-000006`, são normais. As sequências do PostgreSQL não reutilizam necessariamente os números consumidos por testes ou transações removidas.
+
+## Geração das chaves
+
+### API Key
+
+A `API_KEY` protege a comunicação entre a câmera e a API.
+
+Gere uma chave:
+
+```powershell
+python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 
-### API_BASE_URL
-
-Define para qual servidor o programa da câmera enviará o QR Code.
-
-Durante o desenvolvimento local:
+Copie o resultado para:
 
 ```env
-API_BASE_URL=http://127.0.0.1:5000
+API_KEY=CHAVE_GERADA
 ```
 
-Depois da hospedagem no Render:
+A mesma chave deverá estar configurada no servidor e no computador responsável pela câmera.
+
+### Chave da sessão
+
+Gere uma chave diferente para as sessões administrativas:
+
+```powershell
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
+Adicione:
 
 ```env
-API_BASE_URL=https://nome-do-projeto.onrender.com
+SECRET_KEY=CHAVE_GERADA
 ```
 
-É possível executar o Flask localmente utilizando o banco Neon. Nesse caso:
+### Senha administrativa
+
+Gere o hash da senha:
+
+```powershell
+python -c "from getpass import getpass; from werkzeug.security import generate_password_hash; senha = getpass('Nova senha: '); confirmacao = getpass('Confirme a senha: '); assert senha == confirmacao, 'As senhas são diferentes'; assert len(senha) >= 12, 'Use pelo menos 12 caracteres'; print(generate_password_hash(senha))"
+```
+
+Adicione o hash completo:
 
 ```env
-DB_MODE=neon
-API_BASE_URL=http://127.0.0.1:5000
+ADMIN_USERNAME=admin
+ADMIN_PASSWORD_HASH="scrypt:HASH_GERADO"
 ```
 
-## Configuração do Alembic
+A senha utilizada no login é a senha original digitada no terminal, e não o texto do hash.
 
-Para criar ou atualizar as tabelas no banco configurado:
+## Migrações do banco
+
+Para criar ou atualizar as tabelas:
 
 ```powershell
 python -m alembic upgrade head
 ```
 
-Para verificar a migration atual:
+Para conferir a versão:
 
 ```powershell
 python -m alembic current
 ```
 
-Resultado esperado:
-
-```text
-0001 (head)
-```
-
-Para verificar se existem mudanças não registradas:
+Para verificar se existem alterações pendentes:
 
 ```powershell
 python -m alembic check
@@ -320,14 +307,27 @@ python -m alembic check
 Resultado esperado:
 
 ```text
+0001 (head)
 No new upgrade operations detected.
 ```
 
-Nunca utilize `alembic stamp` em um banco vazio. O comando `stamp` apenas marca uma versão e não cria as tabelas.
+O comando `alembic stamp` não cria tabelas. Ele deve ser utilizado somente quando um banco já possui exatamente a estrutura esperada e precisa apenas ser marcado com uma revisão.
 
-## Executando o dashboard
+## Executando o sistema
 
-No primeiro terminal:
+Compile o Tailwind quando houver alterações nos templates ou estilos:
+
+```powershell
+npm run tailwind:build
+```
+
+Atualize o banco:
+
+```powershell
+python -m alembic upgrade head
+```
+
+Inicie o Flask:
 
 ```powershell
 python executar.py
@@ -336,100 +336,152 @@ python executar.py
 Acesse:
 
 ```text
-http://127.0.0.1:5000
+http://127.0.0.1:5000/
 ```
 
-Páginas disponíveis:
+Caso não exista uma sessão, o sistema redirecionará para:
 
 ```text
-/
-├── /colaboradores
-├── /acessos
-└── /colaboradores/<id>/qrcode
+http://127.0.0.1:5000/login
 ```
 
-## Executando o monitoramento da câmera
+Entre utilizando:
 
-O Flask precisa estar funcionando antes da câmera, porque o monitoramento consulta a API.
+* Usuário definido em `ADMIN_USERNAME`.
+* Senha utilizada para gerar `ADMIN_PASSWORD_HASH`.
 
-No primeiro terminal:
+## Monitoramento da câmera
 
-```powershell
-python executar.py
-```
-
-No segundo terminal:
+Com a API aberta, execute em outro terminal:
 
 ```powershell
 python -m backend.app.monitoramento_camera
 ```
 
-Pressione `Q` para encerrar a câmera.
+O monitoramento atual:
 
-## Funcionamento da câmera com a API
+* Abre a webcam.
+* Detecta o QR Code.
+* Envia o código para a API.
+* Envia a `API_KEY` no cabeçalho Bearer.
+* Consulta o cartão no banco configurado.
+* Exibe o colaborador identificado.
+* Recusa cartões cancelados, desconhecidos ou inativos.
 
-O fluxo atual é:
+Pressione `Q` para encerrar.
 
-```text
-Webcam
-  → OpenCV lê o QR Code
-  → cliente_api.py envia o código
-  → Flask recebe a requisição
-  → PostgreSQL local ou Neon é consultado
-  → API devolve o resultado
-  → monitoramento exibe a situação
-```
+## Rotas principais
 
-A câmera não acessa mais o banco diretamente.
+### Páginas administrativas
 
-Se a API ficar temporariamente indisponível, a câmera permanece aberta e tenta se comunicar novamente.
+| Método   | Rota                                  | Função                      |
+| -------- | ------------------------------------- | --------------------------- |
+| GET/POST | `/login`                              | Autenticação administrativa |
+| POST     | `/logout`                             | Encerramento da sessão      |
+| GET      | `/`                                   | Dashboard                   |
+| GET/POST | `/colaboradores`                      | Listagem e cadastro         |
+| POST     | `/colaboradores/<id>/status`          | Ativação ou desativação     |
+| POST     | `/colaboradores/<id>/reemitir-cartao` | Reemissão do cartão         |
+| GET      | `/colaboradores/<id>/qrcode`          | Visualização do QR Code     |
+| GET      | `/acessos`                            | Histórico de acessos        |
 
-## Rotas da API
+As páginas administrativas exigem login e os formulários são protegidos contra CSRF.
 
-### Verificar o sistema
+### API
 
-```http
-GET /api/status
-```
+| Método | Rota                    | Proteção         |
+| ------ | ----------------------- | ---------------- |
+| GET    | `/api/status`           | Pública          |
+| POST   | `/api/validar-qrcode`   | Bearer `API_KEY` |
+| POST   | `/api/registrar-acesso` | Bearer `API_KEY` |
 
-Resposta esperada:
+A rota `/api/status` permanece pública para permitir verificações de disponibilidade na hospedagem.
 
-```json
-{
-    "status": "online",
-    "aplicacao": "controle_epi",
-    "banco": "conectado"
-}
-```
+## Validação de QR Code
 
-### Validar um QR Code
+Exemplo de requisição:
 
 ```http
 POST /api/validar-qrcode
+Authorization: Bearer API_KEY
 Content-Type: application/json
 ```
 
-Corpo:
-
 ```json
 {
-    "codigo_qr": "EPI-CODIGO-DO-CARTAO"
+    "codigo_qr": "EPI-CODIGO_DO_CARTAO"
 }
 ```
 
-Possíveis respostas:
+Possíveis resultados:
 
-| Situação | HTTP | Status |
-|---|---:|---|
-| QR válido | 200 | `IDENTIFICADO` |
-| Requisição inválida | 400 | `REQUISICAO_INVALIDA` |
-| Código vazio | 400 | `CODIGO_QR_OBRIGATORIO` |
-| Cartão cancelado | 403 | `CARTAO_CANCELADO` |
-| Colaborador inativo | 403 | `COLABORADOR_INATIVO` |
-| QR desconhecido | 404 | `NAO_CADASTRADO` |
-| Erro no servidor ou banco | 503 | `ERRO_INTERNO` |
+* `IDENTIFICADO`
+* `NAO_CADASTRADO`
+* `CARTAO_CANCELADO`
+* `COLABORADOR_INATIVO`
+* `NAO_AUTORIZADO`
+* `REQUISICAO_INVALIDA`
 
-A identificação do QR Code ainda não significa liberação do acesso. A decisão final dependerá da futura verificação dos EPIs pelo YOLO.
+## Registro de acesso
+
+Exemplo:
+
+```json
+{
+    "codigo_qr": "EPI-CODIGO_DO_CARTAO",
+    "capacete_detectado": true,
+    "oculos_detectado": true,
+    "confianca_capacete": 0.95,
+    "confianca_oculos": 0.92
+}
+```
+
+A câmera não envia diretamente o resultado `LIBERADO` ou `NEGADO`. Essa decisão é calculada no backend:
+
+* Capacete e óculos detectados: `LIBERADO`.
+* Capacete ou óculos ausentes: `NEGADO`.
+* QR desconhecido: `NEGADO`.
+* Cartão cancelado: `NEGADO`.
+* Colaborador inativo: `NEGADO`.
+
+## Tabelas
+
+### `colaboradores`
+
+Armazena:
+
+* Nome
+* Matrícula
+* Setor
+* Função
+* Situação do colaborador
+* Data de criação
+
+### `cartoes_acesso`
+
+Armazena:
+
+* Colaborador vinculado
+* Código do QR
+* Status do cartão
+* Data de criação
+* Data e motivo da invalidação
+
+Somente um cartão pode permanecer válido por colaborador.
+
+### `registros_acesso`
+
+Armazena:
+
+* Colaborador
+* Cartão
+* QR lido
+* Validade do QR
+* Detecção dos EPIs
+* Confianças
+* Resultado
+* Motivo
+* Data e hora
 
 ## Testes principais
 
@@ -443,145 +495,126 @@ python -m backend.tests.teste_modelo_cartao
 python -m backend.tests.teste_modelo_registro_acesso
 ```
 
-### Colaboradores e cartões
+### QR Code e cartões
 
 ```powershell
-python -m backend.tests.teste_colaborador
 python -m backend.tests.teste_gerador_qrcode
 python -m backend.tests.teste_cadastro_com_qrcode
 python -m backend.tests.teste_reemissao_cartao
 ```
 
-### Frontend Flask
+### Frontend e autenticação
 
 ```powershell
 python -m backend.tests.teste_paginas
+python -m backend.tests.teste_login
 ```
 
-### API
+### APIs
 
 ```powershell
 python -m backend.tests.teste_api_qrcode
 python -m backend.tests.teste_cliente_api
+python -m backend.tests.teste_api_registro_acesso
+python -m backend.tests.teste_cliente_api_registro
 ```
 
 ### Câmera
+
+Com a API aberta:
 
 ```powershell
 python -m backend.app.monitoramento_camera
 ```
 
-Os testes que criam colaboradores temporários removem os dados ao final.
+Alguns testes utilizam simulações e não alteram o banco. Testes de integração real podem criar registros no banco configurado.
 
-A sequência de matrículas do PostgreSQL não volta automaticamente após a remoção. Por isso, podem existir números sem colaborador correspondente. Esse comportamento é normal.
+## Segurança implementada
+
+* Senha administrativa armazenada como hash.
+* Sessões Flask.
+* Cookies `HttpOnly`.
+* Política `SameSite=Lax`.
+* Cookies seguros configuráveis para produção.
+* Proteção CSRF.
+* Comparação segura da `API_KEY`.
+* Autenticação Bearer.
+* Rotas administrativas protegidas.
+* QR Codes gerados com valores aleatórios.
+* Cartões antigos cancelados após reemissão.
+* Credenciais armazenadas fora do código.
+* HTTPS planejado por meio do Render.
+
+Para desenvolvimento local:
+
+```env
+SESSION_COOKIE_SECURE=false
+```
+
+Para produção com HTTPS:
+
+```env
+SESSION_COOKIE_SECURE=true
+```
 
 ## Tailwind CSS
 
-O arquivo editável é:
+O arquivo de entrada está em:
 
 ```text
 frontend/styles/input.css
 ```
 
-O arquivo compilado é:
+O arquivo compilado está em:
 
 ```text
 frontend/static/css/tailwind.css
 ```
 
-Depois de alterar estilos, execute:
+Depois de alterar classes ou estilos, execute:
 
 ```powershell
 npm run tailwind:build
 ```
 
-Durante o desenvolvimento:
+O arquivo compilado deve ser incluído no commit para facilitar a execução do projeto.
 
-```powershell
-npm run tailwind:watch
+## Hospedagem planejada
+
+O dashboard e a API serão hospedados no Render.
+
+O banco continuará no Neon.
+
+A câmera, o OpenCV, o futuro YOLO e o cliente HTTP continuarão executando no computador conectado à webcam.
+
+Depois da hospedagem, o computador da câmera utilizará:
+
+```env
+API_BASE_URL=https://ENDERECO_DO_PROJETO.onrender.com
 ```
 
-Não edite manualmente o `tailwind.css`, pois ele é gerado automaticamente.
-
-## Preparação para hospedagem
-
-O projeto possui:
-
-```text
-wsgi.py
-requirements-render.txt
-```
-
-O Render executará o Flask utilizando Gunicorn.
-
-Comando planejado para inicialização:
-
-```text
-gunicorn wsgi:app
-```
-
-O Render utilizará o banco Neon. A câmera e o futuro YOLO continuarão sendo executados no computador local.
-
-Arquitetura planejada:
-
-```text
-Computador local
-├── Webcam
-├── OpenCV
-├── YOLO
-└── Cliente HTTP
-        ↓ HTTPS
-Render
-├── Flask
-├── Dashboard
-└── API
-        ↓
-Neon PostgreSQL
-```
-
-## Segurança
-
-- O `.env` não deve ser enviado ao GitHub.
-- Credenciais do banco não devem aparecer no código.
-- O QR Code utiliza um token aleatório.
-- Nome e matrícula não são armazenados diretamente na imagem.
-- Consultas ao banco utilizam parâmetros.
-- Cartões cancelados não identificam o colaborador.
-- Colaboradores inativos não são autorizados.
-- A API ainda receberá autenticação antes da publicação definitiva.
-- O servidor Flask em modo debug deve ser utilizado somente durante o desenvolvimento.
+A API hospedada continuará protegida pela mesma `API_KEY`.
 
 ## Próximas etapas
 
-1. Desativar a reinicialização automática do Flask durante o monitoramento.
-2. Adicionar autenticação às rotas da API.
-3. Hospedar o Flask e o dashboard no Render.
-4. Conectar o Render ao banco Neon.
-5. Instalar e testar o YOLO.
-6. Detectar capacete e óculos.
-7. Registrar automaticamente cada tentativa de acesso.
-8. Integrar MQTT.
-9. Integrar o ESP32, LEDs e servo motor.
-10. Criar o executável local para câmera e YOLO.
-11. Executar o teste completo do sistema.
-12. Finalizar a documentação e o roteiro de apresentação.
+1. Preparar o Flask para produção com Gunicorn.
+2. Configurar o projeto no Render.
+3. Cadastrar as variáveis de ambiente no Render.
+4. Executar as migrações no banco Neon.
+5. Testar câmera local com API hospedada.
+6. Integrar MQTT e ESP32.
+7. Simular liberação e negação no hardware.
+8. Implementar o YOLO para capacete e óculos.
+9. Enviar as detecções reais para a API.
+10. Criar um executável para o processo local da câmera.
 
-## Resultado atual
+## Integrantes
 
-O sistema já consegue:
+* Heitor Lima Quaia
+* Gustavo Luiz de Souza
+* Emanuel Feitosa de Paula
+* Gustavo Ferreira de Souza
 
-1. Cadastrar um colaborador.
-2. Gerar uma matrícula automática.
-3. Criar um cartão com QR Code.
-4. Ler o cartão pela câmera.
-5. Consultar o código pela API.
-6. Identificar um colaborador ativo.
-7. Recusar QR desconhecido.
-8. Recusar cartão cancelado.
-9. Recusar colaborador inativo.
-10. Reemitir um novo cartão.
-11. Exibir os dados no dashboard.
-12. Alternar entre PostgreSQL local e Neon.
-13. Recuperar-se de falhas temporárias da API.
+## Finalidade
 
-A próxima grande etapa será a detecção dos EPIs utilizando YOLO.
+Projeto acadêmico desenvolvido para demonstrar a integração entre automação industrial, desenvolvimento de sistemas, banco de dados, segurança, visão computacional e Internet das Coisas.
