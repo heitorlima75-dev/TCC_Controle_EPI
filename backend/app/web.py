@@ -3,7 +3,10 @@ from io import BytesIO
 from pathlib import Path
 
 import qrcode
-
+import hmac
+import os
+from functools import wraps
+from dotenv import load_dotenv
 from flask import (
     Flask,
     jsonify,
@@ -34,7 +37,7 @@ PASTA_PROJETO = Path(__file__).resolve().parents[2]
 
 PASTA_TEMPLATES = PASTA_PROJETO / "frontend" / "templates"
 PASTA_STATIC = PASTA_PROJETO / "frontend" / "static"
-
+load_dotenv(PASTA_PROJETO / ".env")
 
 def criar_app():
     """Cria e configura a aplicação Flask."""
@@ -44,6 +47,101 @@ def criar_app():
         template_folder=str(PASTA_TEMPLATES),
         static_folder=str(PASTA_STATIC),
     )
+
+    app.config["API_KEY"] = os.getenv(
+        "API_KEY",
+        "",
+    ).strip()
+
+    # ========================================================
+    # SEGURANÇA DA API
+    # ========================================================
+
+    def exigir_chave_api(funcao):
+        """Protege uma rota utilizando uma API Key."""
+
+        @wraps(funcao)
+        def rota_protegida(*args, **kwargs):
+            chave_esperada = app.config.get(
+                "API_KEY",
+                "",
+            )
+
+            if not chave_esperada:
+                app.logger.error(
+                    "API_KEY não foi configurada."
+                )
+
+                return jsonify(
+                    {
+                        "status": "CONFIGURACAO_INCOMPLETA",
+                        "mensagem": (
+                            "A autenticação da API "
+                            "não foi configurada."
+                        ),
+                    }
+                ), 503
+
+            autorizacao = request.headers.get(
+                "Authorization",
+                "",
+            ).strip()
+
+            prefixo = "Bearer "
+
+            if not autorizacao.startswith(prefixo):
+                resposta = jsonify(
+                    {
+                        "status": "NAO_AUTORIZADO",
+                        "mensagem": (
+                            "Credencial da API ausente "
+                            "ou inválida."
+                        ),
+                    }
+                )
+
+                resposta.status_code = 401
+
+                resposta.headers[
+                    "WWW-Authenticate"
+                ] = "Bearer"
+
+                return resposta
+
+            chave_recebida = autorizacao[
+                len(prefixo):
+            ].strip()
+
+            chave_valida = (
+                bool(chave_recebida)
+                and hmac.compare_digest(
+                    chave_recebida,
+                    chave_esperada,
+                )
+            )
+
+            if not chave_valida:
+                resposta = jsonify(
+                    {
+                        "status": "NAO_AUTORIZADO",
+                        "mensagem": (
+                            "Credencial da API ausente "
+                            "ou inválida."
+                        ),
+                    }
+                )
+
+                resposta.status_code = 401
+
+                resposta.headers[
+                    "WWW-Authenticate"
+                ] = "Bearer"
+
+                return resposta
+
+            return funcao(*args, **kwargs)
+
+        return rota_protegida
 
     # ========================================================
     # API - STATUS DO SISTEMA
@@ -97,6 +195,7 @@ def criar_app():
     # ========================================================
 
     @app.post("/api/validar-qrcode")
+    @exigir_chave_api
     def api_validar_qrcode():
         try:
             dados = request.get_json(silent=True)

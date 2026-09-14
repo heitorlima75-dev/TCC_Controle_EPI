@@ -60,12 +60,34 @@ def obter_timeout_api():
     return timeout
 
 
+def obter_chave_api():
+    """Obtém a chave utilizada pelo cliente da câmera."""
+
+    chave = os.getenv(
+        "API_KEY",
+        "",
+    ).strip()
+
+    if not chave:
+        raise ValueError(
+            "API_KEY não foi configurada no arquivo .env."
+        )
+
+    if len(chave) < 32:
+        raise ValueError(
+            "API_KEY deve possuir pelo menos "
+            "32 caracteres."
+        )
+
+    return chave
+
+
 def validar_qrcode_api(codigo_qr):
     """
     Envia um QR Code para validação pela API Flask.
 
-    As respostas 403 e 404 são resultados normais da API.
-    Somente falhas de comunicação geram API_INDISPONIVEL.
+    Respostas 403 e 404 representam recusas normais.
+    Falhas de rede retornam API_INDISPONIVEL.
     """
 
     if codigo_qr is None:
@@ -94,6 +116,11 @@ def validar_qrcode_api(codigo_qr):
             url,
             json={
                 "codigo_qr": codigo_qr,
+            },
+            headers={
+                "Authorization": (
+                    f"Bearer {obter_chave_api()}"
+                ),
             },
             timeout=obter_timeout_api(),
         )

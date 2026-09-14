@@ -7,6 +7,11 @@ from backend.app.cliente_api import (
 )
 
 
+CHAVE_API_TESTE = (
+    "chave-api-segura-utilizada-apenas-nos-testes-123456"
+)
+
+
 def testar_cliente_api():
     """
     Testa o cliente HTTP sem acessar servidor
@@ -18,7 +23,6 @@ def testar_cliente_api():
     # ========================================================
 
     resposta_http = Mock()
-
     resposta_http.status_code = 200
 
     resposta_http.json.return_value = {
@@ -39,10 +43,12 @@ def testar_cliente_api():
     }
 
     with patch(
+        "backend.app.cliente_api.obter_chave_api",
+        return_value=CHAVE_API_TESTE,
+    ), patch(
         "backend.app.cliente_api.requests.post",
         return_value=resposta_http,
     ) as requisicao:
-
         resultado = validar_qrcode_api(
             "EPI-QR-VALIDO"
         )
@@ -57,8 +63,16 @@ def testar_cliente_api():
 
     argumentos = requisicao.call_args
 
+    assert argumentos.args[0].endswith(
+        "/api/validar-qrcode"
+    )
+
     assert argumentos.kwargs["json"] == {
         "codigo_qr": "EPI-QR-VALIDO",
+    }
+
+    assert argumentos.kwargs["headers"] == {
+        "Authorization": f"Bearer {CHAVE_API_TESTE}",
     }
 
     assert argumentos.kwargs["timeout"] > 0
@@ -68,7 +82,6 @@ def testar_cliente_api():
     # ========================================================
 
     resposta_cancelada = Mock()
-
     resposta_cancelada.status_code = 403
 
     resposta_cancelada.json.return_value = {
@@ -79,10 +92,12 @@ def testar_cliente_api():
     }
 
     with patch(
+        "backend.app.cliente_api.obter_chave_api",
+        return_value=CHAVE_API_TESTE,
+    ), patch(
         "backend.app.cliente_api.requests.post",
         return_value=resposta_cancelada,
-    ):
-
+    ) as requisicao_cancelada:
         resultado = validar_qrcode_api(
             "EPI-QR-CANCELADO"
         )
@@ -91,17 +106,25 @@ def testar_cliente_api():
     assert resultado["qr_valido"] is False
     assert resultado["http_status"] == 403
 
+    assert requisicao_cancelada.call_args.kwargs[
+        "headers"
+    ] == {
+        "Authorization": f"Bearer {CHAVE_API_TESTE}",
+    }
+
     # ========================================================
     # API INDISPONÍVEL
     # ========================================================
 
     with patch(
+        "backend.app.cliente_api.obter_chave_api",
+        return_value=CHAVE_API_TESTE,
+    ), patch(
         "backend.app.cliente_api.requests.post",
         side_effect=requests.ConnectionError(
             "Servidor indisponível"
         ),
     ):
-
         resultado = validar_qrcode_api(
             "EPI-QR-TESTE"
         )
@@ -126,21 +149,12 @@ def testar_cliente_api():
         )
 
     print("\nTESTE APROVADO")
-    print(
-        "Cliente HTTP enviou o QR Code corretamente."
-    )
-    print(
-        "Resposta de QR válido interpretada corretamente."
-    )
-    print(
-        "Cartão cancelado interpretado corretamente."
-    )
-    print(
-        "Falha de comunicação tratada corretamente."
-    )
-    print(
-        "Nenhum servidor ou banco real foi alterado."
-    )
+    print("Cliente HTTP enviou o QR Code corretamente.")
+    print("Cabeçalho Bearer enviado corretamente.")
+    print("Resposta de QR válido interpretada corretamente.")
+    print("Cartão cancelado interpretado corretamente.")
+    print("Falha de comunicação tratada corretamente.")
+    print("Nenhum servidor ou banco real foi alterado.")
 
 
 if __name__ == "__main__":

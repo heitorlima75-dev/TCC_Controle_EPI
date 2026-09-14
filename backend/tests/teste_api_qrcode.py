@@ -3,6 +3,14 @@ from unittest.mock import patch
 from backend.app.web import criar_app
 
 
+CHAVE_API_TESTE = (
+    "chave-api-segura-utilizada-apenas-nos-testes-123456"
+)
+
+CABECALHO_AUTORIZADO = {
+    "Authorization": f"Bearer {CHAVE_API_TESTE}",
+}
+
 CARTAO_VALIDO = {
     "cartao_id": 10,
     "codigo_qr": "EPI-QR-TESTE-API",
@@ -18,26 +26,66 @@ CARTAO_VALIDO = {
 
 def testar_api_qrcode():
     """
-    Testa a API sem cadastrar, remover ou alterar dados reais.
+    Testa a API sem cadastrar, remover
+    ou alterar dados reais.
     """
 
     app = criar_app()
+
     app.config["TESTING"] = True
+    app.config["API_KEY"] = CHAVE_API_TESTE
 
     cliente = app.test_client()
+
+    # ========================================================
+    # REQUISIÇÃO SEM CREDENCIAL
+    # ========================================================
+
+    resposta = cliente.post(
+        "/api/validar-qrcode",
+        json={
+            "codigo_qr": "EPI-QR-TESTE",
+        },
+    )
+
+    dados = resposta.get_json()
+
+    assert resposta.status_code == 401
+    assert dados["status"] == "NAO_AUTORIZADO"
+    assert resposta.headers["WWW-Authenticate"] == "Bearer"
+
+    # ========================================================
+    # CREDENCIAL INCORRETA
+    # ========================================================
+
+    resposta = cliente.post(
+        "/api/validar-qrcode",
+        json={
+            "codigo_qr": "EPI-QR-TESTE",
+        },
+        headers={
+            "Authorization": "Bearer chave-incorreta",
+        },
+    )
+
+    dados = resposta.get_json()
+
+    assert resposta.status_code == 401
+    assert dados["status"] == "NAO_AUTORIZADO"
 
     # ========================================================
     # REQUISIÇÃO SEM JSON
     # ========================================================
 
     resposta = cliente.post(
-        "/api/validar-qrcode"
+        "/api/validar-qrcode",
+        headers=CABECALHO_AUTORIZADO,
     )
 
+    dados = resposta.get_json()
+
     assert resposta.status_code == 400
-    assert resposta.get_json()["status"] == (
-        "REQUISICAO_INVALIDA"
-    )
+    assert dados["status"] == "REQUISICAO_INVALIDA"
 
     # ========================================================
     # CÓDIGO VAZIO
@@ -48,12 +96,13 @@ def testar_api_qrcode():
         json={
             "codigo_qr": "",
         },
+        headers=CABECALHO_AUTORIZADO,
     )
 
+    dados = resposta.get_json()
+
     assert resposta.status_code == 400
-    assert resposta.get_json()["status"] == (
-        "CODIGO_QR_OBRIGATORIO"
-    )
+    assert dados["status"] == "CODIGO_QR_OBRIGATORIO"
 
     # ========================================================
     # QR NÃO CADASTRADO
@@ -68,6 +117,7 @@ def testar_api_qrcode():
             json={
                 "codigo_qr": "QR-DESCONHECIDO",
             },
+            headers=CABECALHO_AUTORIZADO,
         )
 
     dados = resposta.get_json()
@@ -92,6 +142,7 @@ def testar_api_qrcode():
             json={
                 "codigo_qr": "EPI-QR-CANCELADO",
             },
+            headers=CABECALHO_AUTORIZADO,
         )
 
     dados = resposta.get_json()
@@ -116,6 +167,7 @@ def testar_api_qrcode():
             json={
                 "codigo_qr": "EPI-QR-INATIVO",
             },
+            headers=CABECALHO_AUTORIZADO,
         )
 
     dados = resposta.get_json()
@@ -137,6 +189,7 @@ def testar_api_qrcode():
             json={
                 "codigo_qr": "EPI-QR-TESTE-API",
             },
+            headers=CABECALHO_AUTORIZADO,
         )
 
     dados = resposta.get_json()
@@ -144,6 +197,7 @@ def testar_api_qrcode():
     assert resposta.status_code == 200
     assert dados["status"] == "IDENTIFICADO"
     assert dados["qr_valido"] is True
+
     assert dados["colaborador"]["id"] == 20
     assert dados["colaborador"]["nome"] == (
         "Colaborador Teste API"
@@ -151,9 +205,13 @@ def testar_api_qrcode():
     assert dados["colaborador"]["matricula"] == (
         "COL-000020"
     )
+
+    assert dados["cartao"]["id"] == 10
     assert dados["cartao"]["status"] == "VALIDO"
 
     print("\nTESTE APROVADO")
+    print("Requisição sem credencial recusada corretamente.")
+    print("Credencial incorreta recusada corretamente.")
     print("Requisição sem JSON tratada corretamente.")
     print("Código QR vazio tratado corretamente.")
     print("QR não cadastrado tratado corretamente.")
