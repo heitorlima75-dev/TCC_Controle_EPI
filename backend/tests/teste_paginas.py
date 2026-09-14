@@ -19,17 +19,43 @@ COLABORADOR_EXEMPLO = {
     "motivo_invalidacao": None,
 }
 
+RESUMO_EXEMPLO = {
+    "total_colaboradores": 1,
+    "acessos_liberados": 0,
+    "acessos_negados": 0,
+}
+
+
+def criar_aplicacao_teste():
+    """Cria a aplicação com login e CSRF desativados no teste."""
+
+    app = criar_app()
+
+    app.config.update(
+        TESTING=True,
+        LOGIN_DISABLED=True,
+        WTF_CSRF_ENABLED=False,
+        SESSION_COOKIE_SECURE=False,
+    )
+
+    return app
+
 
 def testar_paginas():
     """Testa as páginas sem depender de um PostgreSQL ativo."""
 
-    app = criar_app()
-    app.config["TESTING"] = True
+    app = criar_aplicacao_teste()
     cliente = app.test_client()
 
     with patch(
         "backend.app.web.listar_colaboradores_com_cartao",
         return_value=[COLABORADOR_EXEMPLO],
+    ), patch(
+        "backend.app.web.obter_resumo_dashboard",
+        return_value=RESUMO_EXEMPLO,
+    ), patch(
+        "backend.app.web.listar_registros_acesso",
+        return_value=[],
     ):
         paginas = {
             "/": b"Dashboard",
@@ -43,23 +69,40 @@ def testar_paginas():
             assert resposta.status_code == 200
             assert texto_esperado in resposta.data
 
-            print(f"{rota} funcionando (HTTP {resposta.status_code})")
+            print(
+                f"{rota} funcionando "
+                f"(HTTP {resposta.status_code})"
+            )
 
-        resposta_colaboradores = cliente.get("/colaboradores")
+        resposta_colaboradores = cliente.get(
+            "/colaboradores"
+        )
 
-        assert b"Colaborador Web" in resposta_colaboradores.data
-        assert b"COL-000001" in resposta_colaboradores.data
-        assert b"VALIDO" in resposta_colaboradores.data
+        assert (
+            b"Colaborador Web"
+            in resposta_colaboradores.data
+        )
+
+        assert (
+            b"COL-000001"
+            in resposta_colaboradores.data
+        )
+
+        assert (
+            b"VALIDO"
+            in resposta_colaboradores.data
+        )
 
     print("\nTESTE APROVADO")
-    print("Páginas e listagem de colaboradores funcionando.")
+    print(
+        "Páginas e listagem de colaboradores funcionando."
+    )
 
 
 def testar_cadastro_pelo_frontend():
-    """Testa o POST do modal sem gravar dados reais no banco."""
+    """Testa o POST do modal sem gravar dados reais."""
 
-    app = criar_app()
-    app.config["TESTING"] = True
+    app = criar_aplicacao_teste()
     cliente = app.test_client()
 
     resultado_cadastro = {
@@ -70,7 +113,10 @@ def testar_cadastro_pelo_frontend():
             "codigo_qr": "EPI-TESTE-WEB",
             "status": "VALIDO",
         },
-        "caminho_qrcode": "storage/qrcodes/qr_COL-000001.png",
+        "caminho_qrcode": (
+            "storage/qrcodes/"
+            "qr_COL-000001.png"
+        ),
     }
 
     with patch(
@@ -91,8 +137,16 @@ def testar_cadastro_pelo_frontend():
         )
 
     assert resposta.status_code == 200
-    assert b"COL-000001" in resposta.data
-    assert b"cadastrado com sucesso" in resposta.data
+
+    assert (
+        b"COL-000001"
+        in resposta.data
+    )
+
+    assert (
+        b"cadastrado com sucesso"
+        in resposta.data
+    )
 
     cadastrar_mock.assert_called_once_with(
         nome="Colaborador Web",
@@ -104,15 +158,16 @@ def testar_cadastro_pelo_frontend():
 
 
 def testar_validacao_do_formulario():
-    """Confirma que erros de validação aparecem no próprio modal."""
+    """Confirma que erros aparecem no próprio modal."""
 
-    app = criar_app()
-    app.config["TESTING"] = True
+    app = criar_aplicacao_teste()
     cliente = app.test_client()
 
     with patch(
         "backend.app.web.cadastrar_colaborador_com_qrcode",
-        side_effect=ValueError("O nome não pode estar vazio."),
+        side_effect=ValueError(
+            "O nome não pode estar vazio."
+        ),
     ), patch(
         "backend.app.web.listar_colaboradores_com_cartao",
         return_value=[],
@@ -127,9 +182,21 @@ def testar_validacao_do_formulario():
         )
 
     assert resposta.status_code == 200
-    assert b"O nome n\xc3\xa3o pode estar vazio." in resposta.data
-    assert b'data-modal="novo-colaborador"' in resposta.data
-    assert b'aria-hidden="false"' in resposta.data
+
+    assert (
+        b"O nome n\xc3\xa3o pode estar vazio."
+        in resposta.data
+    )
+
+    assert (
+        b'data-modal="novo-colaborador"'
+        in resposta.data
+    )
+
+    assert (
+        b'aria-hidden="false"'
+        in resposta.data
+    )
 
     print("Validação do formulário funcionando.")
 

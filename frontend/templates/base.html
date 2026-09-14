@@ -41,7 +41,6 @@
         {% endblock %}
     </title>
 
-    <!-- CSS compilado do Tailwind -->
     <link
         rel="stylesheet"
         href="{{ url_for('static', filename='css/tailwind.css') }}"
@@ -98,13 +97,51 @@
             </nav>
 
 
-            <div
-                class="
-                    mt-auto border-t border-slate-800
-                    pt-5 text-sm text-slate-500
-                "
-            >
-                TCC — SENAI
+            <div class="mt-auto border-t border-slate-800 pt-5">
+
+                <div class="mb-4">
+
+                    <p class="text-xs uppercase tracking-wide text-slate-500">
+                        Administrador
+                    </p>
+
+                    <p class="mt-1 text-sm font-medium text-slate-300">
+                        {{
+                            session.get(
+                                "administrador_usuario",
+                                "Administrador"
+                            )
+                        }}
+                    </p>
+
+                </div>
+
+
+                <form
+                    method="post"
+                    action="{{ url_for('logout') }}"
+                >
+
+                    <input
+                        type="hidden"
+                        name="csrf_token"
+                        value="{{ csrf_token() }}"
+                    >
+
+                    <button
+                        type="submit"
+                        class="mb-5 w-full rounded-lg border border-slate-700 px-4 py-2 text-left text-sm font-medium text-slate-300 transition hover:bg-slate-800 hover:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    >
+                        Sair
+                    </button>
+
+                </form>
+
+
+                <p class="text-sm text-slate-500">
+                    TCC — SENAI
+                </p>
+
             </div>
 
         </aside>
@@ -157,39 +194,65 @@
                     </div>
 
 
-                    <div
-                        class="
-                            flex shrink-0 items-center gap-2
-                            text-sm font-medium
-                            {{
-                                'text-emerald-600'
-                                if esta_online
-                                else
-                                'text-red-600'
-                            }}
-                        "
-                    >
+                    <div class="flex shrink-0 items-center gap-4">
 
-                        <span
+                        <div
                             class="
-                                h-2.5 w-2.5 rounded-full
+                                flex items-center gap-2 text-sm font-medium
                                 {{
-                                    'bg-emerald-500'
+                                    'text-emerald-600'
                                     if esta_online
                                     else
-                                    'bg-red-500'
+                                    'text-red-600'
                                 }}
                             "
-                        ></span>
+                        >
 
-                        <span class="hidden sm:inline">
-                            {{
-                                "Sistema online"
-                                if esta_online
-                                else
-                                "Sistema offline"
-                            }}
-                        </span>
+                            <span
+                                class="
+                                    h-2.5 w-2.5 rounded-full
+                                    {{
+                                        'bg-emerald-500'
+                                        if esta_online
+                                        else
+                                        'bg-red-500'
+                                    }}
+                                "
+                            ></span>
+
+                            <span class="hidden sm:inline">
+                                {{
+                                    "Sistema online"
+                                    if esta_online
+                                    else
+                                    "Sistema offline"
+                                }}
+                            </span>
+
+                        </div>
+
+
+                        <!-- Logout para celular -->
+                        <form
+                            method="post"
+                            action="{{ url_for('logout') }}"
+                            class="md:hidden"
+                        >
+
+                            <input
+                                type="hidden"
+                                name="csrf_token"
+                                value="{{ csrf_token() }}"
+                            >
+
+                            <button
+                                type="submit"
+                                class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                            >
+                                Sair
+                            </button>
+
+                        </form>
 
                     </div>
 

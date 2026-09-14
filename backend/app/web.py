@@ -32,7 +32,10 @@ from backend.app.cadastro_colaborador import (
     cadastrar_colaborador_com_qrcode,
     reemitir_cartao_com_qrcode,
 )
-
+from backend.app.autenticacao import (
+    configurar_autenticacao,
+    csrf,
+)
 
 PASTA_PROJETO = Path(__file__).resolve().parents[2]
 
@@ -48,6 +51,7 @@ def criar_app():
         template_folder=str(PASTA_TEMPLATES),
         static_folder=str(PASTA_STATIC),
     )
+    configurar_autenticacao(app)
 
     app.config["API_KEY"] = os.getenv(
         "API_KEY",
@@ -196,6 +200,7 @@ def criar_app():
     # ========================================================
 
     @app.post("/api/validar-qrcode")
+    @csrf.exempt
     @exigir_chave_api
     def api_validar_qrcode():
         try:
@@ -325,6 +330,7 @@ def criar_app():
     # ========================================================
 
     @app.post("/api/registrar-acesso")
+    @csrf.exempt
     @exigir_chave_api
     def api_registrar_acesso():
         """

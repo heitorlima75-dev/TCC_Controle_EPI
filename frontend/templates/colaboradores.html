@@ -38,6 +38,7 @@ Colaboradores
     <div class="flex flex-col gap-4 border-b border-slate-200 px-6 py-5 sm:flex-row sm:items-center sm:justify-between">
 
         <div>
+
             <h3 class="text-lg font-semibold text-slate-900">
                 Colaboradores cadastrados
             </h3>
@@ -45,13 +46,16 @@ Colaboradores
             <p class="mt-1 text-sm text-slate-500">
                 Gerencie os colaboradores e seus cartões de acesso.
             </p>
+
         </div>
+
 
         <button
             type="button"
             class="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
             data-abrir-modal="novo-colaborador"
         >
+
             <svg
                 class="h-5 w-5"
                 viewBox="0 0 24 24"
@@ -68,6 +72,7 @@ Colaboradores
             </svg>
 
             Novo colaborador
+
         </button>
 
     </div>
@@ -78,7 +83,9 @@ Colaboradores
         <table class="w-full min-w-[1400px] border-collapse">
 
             <thead class="bg-slate-50">
+
                 <tr>
+
                     <th class="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                         Nome
                     </th>
@@ -106,7 +113,9 @@ Colaboradores
                     <th class="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                         Ações
                     </th>
+
                 </tr>
+
             </thead>
 
 
@@ -188,6 +197,7 @@ Colaboradores
                                         class="inline-flex whitespace-nowrap items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
                                         aria-label="Visualizar QR Code de {{ colaborador.nome }}"
                                     >
+
                                         <svg
                                             class="h-4 w-4"
                                             viewBox="0 0 24 24"
@@ -203,6 +213,7 @@ Colaboradores
                                         </svg>
 
                                         Ver QR
+
                                     </a>
 
 
@@ -211,6 +222,13 @@ Colaboradores
                                         action="{{ url_for('reemitir_cartao_colaborador', colaborador_id=colaborador.id) }}"
                                         onsubmit="return confirm('O cartão atual será cancelado e deixará de funcionar. Deseja continuar?');"
                                     >
+
+                                        <input
+                                            type="hidden"
+                                            name="csrf_token"
+                                            value="{{ csrf_token() }}"
+                                        >
+
                                         <input
                                             type="hidden"
                                             name="motivo"
@@ -223,6 +241,7 @@ Colaboradores
                                         >
                                             Reemitir cartão
                                         </button>
+
                                     </form>
 
                                 {% else %}
@@ -239,6 +258,13 @@ Colaboradores
                                     action="{{ url_for('alterar_status_colaborador', colaborador_id=colaborador.id) }}"
                                     onsubmit="return confirm('{{ 'Deseja desativar este colaborador?' if colaborador.ativo else 'Deseja reativar este colaborador?' }}');"
                                 >
+
+                                    <input
+                                        type="hidden"
+                                        name="csrf_token"
+                                        value="{{ csrf_token() }}"
+                                    >
+
 
                                     {% if colaborador.ativo %}
 
@@ -283,12 +309,14 @@ Colaboradores
                 {% else %}
 
                     <tr>
+
                         <td
                             colspan="7"
                             class="px-6 py-16 text-center text-sm text-slate-400"
                         >
                             Nenhum colaborador encontrado.
                         </td>
+
                     </tr>
 
                 {% endfor %}
@@ -307,6 +335,7 @@ Colaboradores
     data-modal="novo-colaborador"
     aria-hidden="{{ 'false' if abrir_modal else 'true' }}"
 >
+
     <div
         class="w-full max-w-lg overflow-hidden rounded-xl bg-white shadow-2xl"
         role="dialog"
@@ -317,6 +346,7 @@ Colaboradores
         <div class="flex items-start justify-between border-b border-slate-200 px-6 py-5">
 
             <div>
+
                 <h3
                     id="titulo-novo-colaborador"
                     class="text-lg font-semibold text-slate-900"
@@ -327,7 +357,9 @@ Colaboradores
                 <p class="mt-1 text-sm text-slate-500">
                     A matrícula e o QR Code serão gerados automaticamente.
                 </p>
+
             </div>
+
 
             <button
                 type="button"
@@ -341,9 +373,21 @@ Colaboradores
         </div>
 
 
-        <form method="post" class="space-y-5 px-6 py-6">
+        <form
+            method="post"
+            action="{{ url_for('colaboradores') }}"
+            class="space-y-5 px-6 py-6"
+        >
+
+            <input
+                type="hidden"
+                name="csrf_token"
+                value="{{ csrf_token() }}"
+            >
+
 
             <div>
+
                 <label
                     for="nome"
                     class="mb-2 block text-sm font-medium text-slate-700"
@@ -362,10 +406,12 @@ Colaboradores
                     class="block w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                     required
                 >
+
             </div>
 
 
             <div>
+
                 <label
                     for="setor"
                     class="mb-2 block text-sm font-medium text-slate-700"
@@ -383,10 +429,12 @@ Colaboradores
                     class="block w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                     required
                 >
+
             </div>
 
 
             <div>
+
                 <label
                     for="funcao"
                     class="mb-2 block text-sm font-medium text-slate-700"
@@ -404,6 +452,7 @@ Colaboradores
                     class="block w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                     required
                 >
+
             </div>
 
 
@@ -429,6 +478,7 @@ Colaboradores
         </form>
 
     </div>
+
 </div>
 
 {% endblock %}
