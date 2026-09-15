@@ -54,9 +54,36 @@ def criar_app():
     configurar_autenticacao(app)
 
     app.config["API_KEY"] = os.getenv(
-        "API_KEY",
-        "",
+    "API_KEY",
+    "",
     ).strip()
+
+    # ========================================================
+    # CONTROLE DE CACHE DAS PÁGINAS
+    # ========================================================
+
+    @app.after_request
+    def impedir_cache_das_paginas(resposta):
+        """
+        Impede que páginas administrativas sejam exibidas
+        pelo cache do navegador depois do logout.
+        """
+
+        if (
+            request.path.startswith("/static/")
+            or request.path.startswith("/api/")
+        ):
+            return resposta
+
+        resposta.headers["Cache-Control"] = (
+            "no-store, no-cache, must-revalidate, "
+            "private, max-age=0"
+        )
+
+        resposta.headers["Pragma"] = "no-cache"
+        resposta.headers["Expires"] = "0"
+
+        return resposta
 
     # ========================================================
     # SEGURANÇA DA API
