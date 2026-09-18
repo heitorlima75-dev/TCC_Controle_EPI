@@ -54,8 +54,8 @@ def criar_app():
     configurar_autenticacao(app)
 
     app.config["API_KEY"] = os.getenv(
-    "API_KEY",
-    "",
+        "API_KEY",
+        "",
     ).strip()
 
     # ========================================================
@@ -63,25 +63,66 @@ def criar_app():
     # ========================================================
 
     @app.after_request
-    def impedir_cache_das_paginas(resposta):
+    def aplicar_cabecalhos_seguranca(resposta):
         """
-        Impede que páginas administrativas sejam exibidas
-        pelo cache do navegador depois do logout.
+        Aplica cabeçalhos de segurança e impede que
+        informações privadas sejam armazenadas em cache.
         """
 
-        if (
-            request.path.startswith("/static/")
-            or request.path.startswith("/api/")
-        ):
-            return resposta
-
-        resposta.headers["Cache-Control"] = (
-            "no-store, no-cache, must-revalidate, "
-            "private, max-age=0"
+        resposta.headers["X-Content-Type-Options"] = (
+            "nosniff"
         )
 
-        resposta.headers["Pragma"] = "no-cache"
-        resposta.headers["Expires"] = "0"
+        resposta.headers["X-Frame-Options"] = (
+            "DENY"
+        )
+
+        resposta.headers["Referrer-Policy"] = (
+            "same-origin"
+        )
+
+        resposta.headers["Permissions-Policy"] = (
+            "camera=(), microphone=(), "
+            "geolocation=()"
+        )
+
+        resposta.headers[
+            "Content-Security-Policy"
+        ] = (
+            "default-src 'self'; "
+            "script-src 'self'; "
+            "style-src 'self'; "
+            "img-src 'self' data:; "
+            "font-src 'self'; "
+            "connect-src 'self'; "
+            "form-action 'self'; "
+            "frame-ancestors 'none'; "
+            "base-uri 'self'; "
+            "object-src 'none'"
+        )
+
+        resposta.headers[
+            "Strict-Transport-Security"
+        ] = (
+            "max-age=31536000; "
+            "includeSubDomains"
+        )
+
+        if not request.path.startswith(
+            "/static/"
+        ):
+            resposta.headers["Cache-Control"] = (
+                "no-store, no-cache, "
+                "must-revalidate, private, max-age=0"
+            )
+
+            resposta.headers["Pragma"] = (
+                "no-cache"
+            )
+
+            resposta.headers["Expires"] = (
+                "0"
+            )
 
         return resposta
 
@@ -1015,5 +1056,75 @@ def criar_app():
             sistema_online=sistema_online,
             erro=erro,
         )
+        # ========================================================
+    # TRATAMENTO DE ERROS
+    # ========================================================
 
+    def responder_erro(
+        codigo,
+        status,
+        titulo,
+        mensagem,
+    ):
+        """
+        Retorna JSON para APIs e uma página segura
+        para as rotas utilizadas pelo navegador.
+        """
+
+        if request.path.startswith("/api/"):
+            return jsonify(
+                {
+                    "status": status,
+                    "mensagem": mensagem,
+                }
+            ), codigo
+
+        return render_template(
+            "erro.html",
+            codigo=codigo,
+            titulo=titulo,
+            mensagem=mensagem,
+        ), codigo
+
+    @app.errorhandler(403)
+    def erro_403(_erro):
+        """Trata acessos sem permissão."""
+
+        return responder_erro(
+            codigo=403,
+            status="ACESSO_NEGADO",
+            titulo="Acesso não permitido",
+            mensagem=(
+                "Você não possui permissão para "
+                "acessar este recurso."
+            ),
+        )
+
+    @app.errorhandler(404)
+    def erro_404(_erro):
+        """Trata endereços inexistentes."""
+
+        return responder_erro(
+            codigo=404,
+            status="NAO_ENCONTRADO",
+            titulo="Página não encontrada",
+            mensagem=(
+                "O endereço solicitado não existe "
+                "ou foi removido."
+            ),
+        )
+
+    @app.errorhandler(500)
+    def erro_500(_erro):
+        """Trata falhas internas sem expor detalhes."""
+
+        return responder_erro(
+            codigo=500,
+            status="ERRO_INTERNO",
+            titulo="Erro interno do sistema",
+            mensagem=(
+                "Ocorreu uma falha inesperada. "
+                "Tente novamente em alguns instantes."
+            ),
+        )
     return app

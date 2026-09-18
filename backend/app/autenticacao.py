@@ -11,11 +11,44 @@ from flask import (
     session,
     url_for,
 )
+from flask_limiter import Limiter
+from flask_limiter.util import get_remote_address
 from flask_wtf.csrf import CSRFProtect
 from werkzeug.security import check_password_hash
 
 
 csrf = CSRFProtect()
+
+
+def identificar_tentativa_login():
+    """
+    Cria uma identificação para limitar tentativas.
+
+    O limite considera o endereço do cliente e o nome
+    de usuário informado.
+    """
+
+    endereco_cliente = get_remote_address()
+
+    usuario_informado = request.form.get(
+        "usuario",
+        "",
+    ).strip().casefold()
+
+    if not usuario_informado:
+        usuario_informado = "sem_usuario"
+
+    return (
+        f"{endereco_cliente}:"
+        f"{usuario_informado}"
+    )
+
+
+limiter = Limiter(
+    key_func=identificar_tentativa_login,
+    default_limits=[],
+    storage_uri="memory://",
+)
 
 
 def interpretar_booleano(valor):
@@ -31,7 +64,7 @@ def interpretar_booleano(valor):
 
 
 def configurar_autenticacao(app):
-    """Configura login, sessão e proteção CSRF."""
+    """Configura login, sessão, CSRF e limite de tentativas."""
 
     chave_sessao = os.getenv(
         "SECRET_KEY",
@@ -77,7 +110,10 @@ def configurar_autenticacao(app):
         ),
         WTF_CSRF_TIME_LIMIT=8 * 60 * 60,
         LOGIN_DISABLED=False,
+        RATELIMIT_HEADERS_ENABLED=True,
     )
+
+    limiter.init_app(app)
 
     rotas_publicas = {
         "static",
@@ -118,12 +154,42 @@ def configurar_autenticacao(app):
     # antes da validação CSRF das páginas administrativas.
     csrf.init_app(app)
 
+    @app.errorhandler(429)
+    def muitas_tentativas_login(_erro):
+        """Informa o bloqueio temporário do login."""
+
+        usuario_informado = request.form.get(
+            "usuario",
+            "",
+        ).strip()
+
+        return render_template(
+            "login.html",
+            erro=(
+                "Muitas tentativas incorretas. "
+                "Aguarde 15 minutos e tente novamente."
+            ),
+            usuario_informado=usuario_informado,
+        ), 429
+
     @app.route(
         "/login",
         methods=["GET", "POST"],
     )
+    @limiter.limit(
+        "5 per 15 minutes",
+        methods=["POST"],
+        deduct_when=lambda resposta: (
+            resposta.status_code == 401
+        ),
+    )
     def login():
-        """Autentica o administrador do sistema."""
+        """
+        Autentica o administrador do sistema.
+
+        Somente respostas de senha incorreta, HTTP 401,
+        são contabilizadas no limite.
+        """
 
         if session.get(
             "administrador_autenticado",
