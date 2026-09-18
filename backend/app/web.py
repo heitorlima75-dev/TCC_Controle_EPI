@@ -25,6 +25,7 @@ from backend.app.banco import (
     definir_status_colaborador,
     listar_colaboradores_com_cartao,
     listar_registros_acesso,
+    listar_registros_acesso_paginado,
     obter_resumo_dashboard,
     registrar_acesso,
 )
@@ -1027,15 +1028,68 @@ def criar_app():
     # ========================================================
     # ACESSOS
     # ========================================================
-
     @app.get("/acessos")
     def acessos():
         erro = None
         sistema_online = True
         registros = []
 
+        filtros = {
+            "pesquisa": request.args.get(
+                "pesquisa",
+                "",
+            ).strip(),
+            "resultado": request.args.get(
+                "resultado",
+                "",
+            ).strip().upper(),
+            "data_inicial": request.args.get(
+                "data_inicial",
+                "",
+            ).strip(),
+            "data_final": request.args.get(
+                "data_final",
+                "",
+            ).strip(),
+        }
+
+        pagina = request.args.get(
+            "pagina",
+            "1",
+        )
+
+        paginacao = {
+            "total": 0,
+            "pagina": 1,
+            "por_pagina": 10,
+            "total_paginas": 1,
+            "paginas": [1],
+        }
+
         try:
-            registros = listar_registros_acesso()
+            resultado_consulta = (
+                listar_registros_acesso_paginado(
+                    pesquisa=filtros["pesquisa"],
+                    resultado=filtros["resultado"],
+                    data_inicial=filtros[
+                        "data_inicial"
+                    ],
+                    data_final=filtros[
+                        "data_final"
+                    ],
+                    pagina=pagina,
+                    por_pagina=10,
+                )
+            )
+
+            registros = resultado_consulta[
+                "registros"
+            ]
+
+            paginacao = resultado_consulta
+
+        except ValueError as excecao:
+            erro = str(excecao)
 
         except Exception:
             app.logger.exception(
@@ -1053,6 +1107,8 @@ def criar_app():
         return render_template(
             "acessos.html",
             acessos=registros,
+            paginacao=paginacao,
+            filtros=filtros,
             sistema_online=sistema_online,
             erro=erro,
         )

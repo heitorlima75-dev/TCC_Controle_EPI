@@ -1,9 +1,10 @@
 import os
+from datetime import date
 from pathlib import Path
 
 import psycopg2
 from dotenv import load_dotenv
-from sqlalchemy import func, select, update
+from sqlalchemy import func, or_, select, update
 
 
 PASTA_PROJETO = Path(__file__).resolve().parents[2]
@@ -912,3 +913,248 @@ def listar_registros_acesso(limite=None):
             dict(registro)
             for registro in resultados
         ]
+
+
+# ============================================================
+# LISTAR REGISTROS DE ACESSO COM FILTROS E PAGINAÇÃO
+# ============================================================
+
+def listar_registros_acesso_paginado(
+    pesquisa="",
+    resultado="",
+    data_inicial="",
+    data_final="",
+    pagina=1,
+    por_pagina=10,
+):
+    """Lista acessos com pesquisa, filtros e paginação."""
+
+    pesquisa = str(
+        pesquisa or ""
+    ).strip()
+
+    resultado = str(
+        resultado or ""
+    ).strip().upper()
+
+    data_inicial = str(
+        data_inicial or ""
+    ).strip()
+
+    data_final = str(
+        data_final or ""
+    ).strip()
+
+    if len(pesquisa) > 120:
+        raise ValueError(
+            "A pesquisa deve ter no máximo 120 caracteres."
+        )
+
+    if resultado not in (
+        "",
+        "LIBERADO",
+        "NEGADO",
+    ):
+        raise ValueError(
+            "O resultado informado é inválido."
+        )
+
+    if isinstance(pagina, bool):
+        raise ValueError(
+            "A página informada é inválida."
+        )
+
+    if isinstance(por_pagina, bool):
+        raise ValueError(
+            "A quantidade por página é inválida."
+        )
+
+    try:
+        pagina = int(pagina)
+        por_pagina = int(por_pagina)
+
+    except (TypeError, ValueError, OverflowError):
+        raise ValueError(
+            "Os dados de paginação são inválidos."
+        ) from None
+
+    if pagina <= 0:
+        pagina = 1
+
+    if not 1 <= por_pagina <= 100:
+        raise ValueError(
+            "A quantidade por página deve estar entre 1 e 100."
+        )
+
+    data_inicial_convertida = None
+    data_final_convertida = None
+
+    if data_inicial:
+        try:
+            data_inicial_convertida = date.fromisoformat(
+                data_inicial
+            )
+
+        except ValueError:
+            raise ValueError(
+                "A data inicial informada é inválida."
+            ) from None
+
+    if data_final:
+        try:
+            data_final_convertida = date.fromisoformat(
+                data_final
+            )
+
+        except ValueError:
+            raise ValueError(
+                "A data final informada é inválida."
+            ) from None
+
+    if (
+        data_inicial_convertida is not None
+        and data_final_convertida is not None
+        and data_inicial_convertida
+        > data_final_convertida
+    ):
+        raise ValueError(
+            "A data inicial não pode ser posterior "
+            "à data final."
+        )
+
+    from backend.app.modelos import (
+        Colaborador,
+        RegistroAcesso,
+    )
+    from backend.app.orm import SessaoLocal
+
+    condicoes = []
+
+    if pesquisa:
+        termo = f"%{pesquisa}%"
+
+        condicoes.append(
+            or_(
+                Colaborador.nome.ilike(termo),
+                Colaborador.matricula.ilike(termo),
+            )
+        )
+
+    if resultado:
+        condicoes.append(
+            RegistroAcesso.resultado == resultado
+        )
+
+    if data_inicial_convertida is not None:
+        condicoes.append(
+            func.date(RegistroAcesso.data_hora)
+            >= data_inicial_convertida
+        )
+
+    if data_final_convertida is not None:
+        condicoes.append(
+            func.date(RegistroAcesso.data_hora)
+            <= data_final_convertida
+        )
+
+    with SessaoLocal() as sessao:
+        consulta_total = (
+            select(
+                func.count(RegistroAcesso.id)
+            )
+            .select_from(RegistroAcesso)
+            .outerjoin(
+                Colaborador,
+                Colaborador.id
+                == RegistroAcesso.colaborador_id,
+            )
+        )
+
+        consulta = (
+            select(
+                RegistroAcesso.id,
+                RegistroAcesso.colaborador_id,
+                Colaborador.nome.label(
+                    "nome_colaborador"
+                ),
+                Colaborador.matricula.label(
+                    "matricula_colaborador"
+                ),
+                RegistroAcesso.cartao_id,
+                RegistroAcesso.codigo_qr_lido,
+                RegistroAcesso.qr_valido,
+                RegistroAcesso.capacete_detectado,
+                RegistroAcesso.oculos_detectado,
+                RegistroAcesso.confianca_capacete,
+                RegistroAcesso.confianca_oculos,
+                RegistroAcesso.resultado,
+                RegistroAcesso.motivo,
+                RegistroAcesso.data_hora,
+            )
+            .select_from(RegistroAcesso)
+            .outerjoin(
+                Colaborador,
+                Colaborador.id
+                == RegistroAcesso.colaborador_id,
+            )
+        )
+
+        if condicoes:
+            consulta_total = consulta_total.where(
+                *condicoes
+            )
+
+            consulta = consulta.where(
+                *condicoes
+            )
+
+        total = sessao.scalar(
+            consulta_total
+        ) or 0
+
+        total_paginas = max(
+            1,
+            (total + por_pagina - 1)
+            // por_pagina,
+        )
+
+        pagina = min(
+            pagina,
+            total_paginas,
+        )
+
+        consulta = (
+            consulta
+            .order_by(
+                RegistroAcesso.data_hora.desc(),
+                RegistroAcesso.id.desc(),
+            )
+            .offset(
+                (pagina - 1) * por_pagina
+            )
+            .limit(por_pagina)
+        )
+
+        resultados = sessao.execute(
+            consulta
+        ).mappings().all()
+
+        return {
+            "registros": [
+                dict(registro)
+                for registro in resultados
+            ],
+            "total": total,
+            "pagina": pagina,
+            "por_pagina": por_pagina,
+            "total_paginas": total_paginas,
+            "paginas": list(
+                range(
+                    max(1, pagina - 2),
+                    min(
+                        total_paginas,
+                        pagina + 2,
+                    ) + 1,
+                )
+            ),
+        }

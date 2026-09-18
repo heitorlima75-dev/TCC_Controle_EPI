@@ -23,9 +23,141 @@ Registros de Acesso
 {% endif %}
 
 
-<div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+<form
+    method="get"
+    action="{{ url_for('acessos') }}"
+    class="mb-6 rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+>
 
-    <div class="flex flex-col gap-4 border-b border-slate-200 px-6 py-5 sm:flex-row sm:items-center sm:justify-between">
+    <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+
+        <div class="xl:col-span-2">
+            <label
+                for="pesquisa"
+                class="mb-1.5 block text-sm font-medium text-slate-700"
+            >
+                Colaborador
+            </label>
+
+            <input
+                id="pesquisa"
+                name="pesquisa"
+                type="search"
+                maxlength="120"
+                value="{{ filtros.pesquisa }}"
+                placeholder="Nome ou matrícula"
+                class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+            >
+        </div>
+
+        <div>
+            <label
+                for="resultado"
+                class="mb-1.5 block text-sm font-medium text-slate-700"
+            >
+                Resultado
+            </label>
+
+            <select
+                id="resultado"
+                name="resultado"
+                class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+            >
+                <option value="">
+                    Todos
+                </option>
+
+                <option
+                    value="LIBERADO"
+                    {% if filtros.resultado == "LIBERADO" %}
+                        selected
+                    {% endif %}
+                >
+                    Liberados
+                </option>
+
+                <option
+                    value="NEGADO"
+                    {% if filtros.resultado == "NEGADO" %}
+                        selected
+                    {% endif %}
+                >
+                    Negados
+                </option>
+            </select>
+        </div>
+
+        <div class="flex items-end gap-2">
+            <button
+                type="submit"
+                class="flex-1 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700"
+            >
+                Filtrar
+            </button>
+
+            <a
+                href="{{ url_for('acessos') }}"
+                class="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+            >
+                Limpar
+            </a>
+        </div>
+
+        <div>
+            <label
+                for="data_inicial"
+                class="mb-1.5 block text-sm font-medium text-slate-700"
+            >
+                Data inicial
+            </label>
+
+            <input
+                id="data_inicial"
+                name="data_inicial"
+                type="date"
+                value="{{ filtros.data_inicial }}"
+                class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+            >
+        </div>
+
+        <div>
+            <label
+                for="data_final"
+                class="mb-1.5 block text-sm font-medium text-slate-700"
+            >
+                Data final
+            </label>
+
+            <input
+                id="data_final"
+                name="data_final"
+                type="date"
+                value="{{ filtros.data_final }}"
+                class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+            >
+        </div>
+
+    </div>
+
+</form>
+
+
+<div
+    class="
+        overflow-hidden rounded-xl border
+        border-slate-200 bg-white shadow-sm
+    "
+>
+
+    <div
+        class="
+            flex flex-col gap-4
+            border-b border-slate-200
+            px-6 py-5
+            sm:flex-row sm:items-center
+            sm:justify-between
+        "
+    >
 
         <div>
             <h3 class="text-lg font-semibold text-slate-900">
@@ -37,7 +169,13 @@ Registros de Acesso
             </p>
         </div>
 
-        <div class="inline-flex w-fit items-center gap-2 rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-600">
+        <div
+            class="
+                inline-flex w-fit items-center gap-2
+                rounded-lg bg-slate-100
+                px-3 py-2 text-sm text-slate-600
+            "
+        >
 
             <svg
                 class="h-4 w-4"
@@ -54,8 +192,14 @@ Registros de Acesso
                 />
             </svg>
 
-            {{ acessos|length }}
-            {{ "registro" if acessos|length == 1 else "registros" }}
+            {{ paginacao.total }}
+
+            {{
+                "registro"
+                if paginacao.total == 1
+                else
+                "registros"
+            }}
 
         </div>
 
@@ -64,31 +208,72 @@ Registros de Acesso
 
     <div class="overflow-x-auto">
 
-        <table class="w-full min-w-[1100px] border-collapse">
+        <table
+            class="
+                w-full min-w-[1100px]
+                border-collapse
+            "
+        >
 
             <thead class="bg-slate-50">
                 <tr>
-                    <th class="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    <th
+                        class="
+                            px-6 py-3 text-left text-xs
+                            font-semibold uppercase
+                            tracking-wide text-slate-500
+                        "
+                    >
                         Colaborador
                     </th>
 
-                    <th class="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    <th
+                        class="
+                            px-6 py-3 text-left text-xs
+                            font-semibold uppercase
+                            tracking-wide text-slate-500
+                        "
+                    >
                         QR Code
                     </th>
 
-                    <th class="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    <th
+                        class="
+                            px-6 py-3 text-left text-xs
+                            font-semibold uppercase
+                            tracking-wide text-slate-500
+                        "
+                    >
                         Capacete
                     </th>
 
-                    <th class="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    <th
+                        class="
+                            px-6 py-3 text-left text-xs
+                            font-semibold uppercase
+                            tracking-wide text-slate-500
+                        "
+                    >
                         Óculos
                     </th>
 
-                    <th class="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    <th
+                        class="
+                            px-6 py-3 text-left text-xs
+                            font-semibold uppercase
+                            tracking-wide text-slate-500
+                        "
+                    >
                         Resultado
                     </th>
 
-                    <th class="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    <th
+                        class="
+                            px-6 py-3 text-left text-xs
+                            font-semibold uppercase
+                            tracking-wide text-slate-500
+                        "
+                    >
                         Data / Hora
                     </th>
                 </tr>
@@ -99,25 +284,45 @@ Registros de Acesso
 
                 {% for acesso in acessos %}
 
-                    <tr class="align-top transition hover:bg-slate-50">
+                    <tr
+                        class="
+                            align-top transition
+                            hover:bg-slate-50
+                        "
+                    >
 
                         <td class="px-6 py-4">
 
                             {% if acesso.nome_colaborador %}
 
-                                <div class="text-sm font-medium text-slate-900">
+                                <div
+                                    class="
+                                        text-sm font-medium
+                                        text-slate-900
+                                    "
+                                >
                                     {{ acesso.nome_colaborador }}
                                 </div>
 
                                 {% if acesso.matricula_colaborador %}
-                                    <div class="mt-1 text-xs text-slate-500">
+                                    <div
+                                        class="
+                                            mt-1 text-xs
+                                            text-slate-500
+                                        "
+                                    >
                                         {{ acesso.matricula_colaborador }}
                                     </div>
                                 {% endif %}
 
                             {% else %}
 
-                                <span class="text-sm font-medium text-slate-500">
+                                <span
+                                    class="
+                                        text-sm font-medium
+                                        text-slate-500
+                                    "
+                                >
                                     Não identificado
                                 </span>
 
@@ -130,21 +335,47 @@ Registros de Acesso
 
                             {% if acesso.qr_valido %}
 
-                                <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-700">
+                                <span
+                                    class="
+                                        inline-flex items-center
+                                        gap-1.5 rounded-full
+                                        bg-emerald-100 px-2.5 py-1
+                                        text-xs font-semibold
+                                        text-emerald-700
+                                    "
+                                >
 
-                                    <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+                                    <span
+                                        class="
+                                            h-1.5 w-1.5 rounded-full
+                                            bg-emerald-500
+                                        "
+                                    ></span>
 
-                                    VALIDO
+                                    VÁLIDO
 
                                 </span>
 
                             {% else %}
 
-                                <span class="inline-flex items-center gap-1.5 rounded-full bg-red-100 px-2.5 py-1 text-xs font-semibold text-red-700">
+                                <span
+                                    class="
+                                        inline-flex items-center
+                                        gap-1.5 rounded-full
+                                        bg-red-100 px-2.5 py-1
+                                        text-xs font-semibold
+                                        text-red-700
+                                    "
+                                >
 
-                                    <span class="h-1.5 w-1.5 rounded-full bg-red-500"></span>
+                                    <span
+                                        class="
+                                            h-1.5 w-1.5 rounded-full
+                                            bg-red-500
+                                        "
+                                    ></span>
 
-                                    INVALIDO
+                                    INVÁLIDO
 
                                 </span>
 
@@ -157,19 +388,40 @@ Registros de Acesso
 
                             {% if acesso.capacete_detectado is sameas true %}
 
-                                <span class="inline-flex rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-700">
+                                <span
+                                    class="
+                                        inline-flex rounded-full
+                                        bg-emerald-100 px-2.5 py-1
+                                        text-xs font-semibold
+                                        text-emerald-700
+                                    "
+                                >
                                     DETECTADO
                                 </span>
 
                             {% elif acesso.capacete_detectado is sameas false %}
 
-                                <span class="inline-flex rounded-full bg-red-100 px-2.5 py-1 text-xs font-semibold text-red-700">
+                                <span
+                                    class="
+                                        inline-flex rounded-full
+                                        bg-red-100 px-2.5 py-1
+                                        text-xs font-semibold
+                                        text-red-700
+                                    "
+                                >
                                     NÃO DETECTADO
                                 </span>
 
                             {% else %}
 
-                                <span class="inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">
+                                <span
+                                    class="
+                                        inline-flex rounded-full
+                                        bg-slate-100 px-2.5 py-1
+                                        text-xs font-semibold
+                                        text-slate-600
+                                    "
+                                >
                                     NÃO VERIFICADO
                                 </span>
 
@@ -182,19 +434,40 @@ Registros de Acesso
 
                             {% if acesso.oculos_detectado is sameas true %}
 
-                                <span class="inline-flex rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-700">
+                                <span
+                                    class="
+                                        inline-flex rounded-full
+                                        bg-emerald-100 px-2.5 py-1
+                                        text-xs font-semibold
+                                        text-emerald-700
+                                    "
+                                >
                                     DETECTADO
                                 </span>
 
                             {% elif acesso.oculos_detectado is sameas false %}
 
-                                <span class="inline-flex rounded-full bg-red-100 px-2.5 py-1 text-xs font-semibold text-red-700">
+                                <span
+                                    class="
+                                        inline-flex rounded-full
+                                        bg-red-100 px-2.5 py-1
+                                        text-xs font-semibold
+                                        text-red-700
+                                    "
+                                >
                                     NÃO DETECTADO
                                 </span>
 
                             {% else %}
 
-                                <span class="inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">
+                                <span
+                                    class="
+                                        inline-flex rounded-full
+                                        bg-slate-100 px-2.5 py-1
+                                        text-xs font-semibold
+                                        text-slate-600
+                                    "
+                                >
                                     NÃO VERIFICADO
                                 </span>
 
@@ -207,19 +480,40 @@ Registros de Acesso
 
                             {% if acesso.resultado == "LIBERADO" %}
 
-                                <span class="inline-flex rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-700">
+                                <span
+                                    class="
+                                        inline-flex rounded-full
+                                        bg-emerald-100 px-2.5 py-1
+                                        text-xs font-semibold
+                                        text-emerald-700
+                                    "
+                                >
                                     LIBERADO
                                 </span>
 
                             {% elif acesso.resultado == "NEGADO" %}
 
-                                <span class="inline-flex rounded-full bg-red-100 px-2.5 py-1 text-xs font-semibold text-red-700">
+                                <span
+                                    class="
+                                        inline-flex rounded-full
+                                        bg-red-100 px-2.5 py-1
+                                        text-xs font-semibold
+                                        text-red-700
+                                    "
+                                >
                                     NEGADO
                                 </span>
 
                             {% else %}
 
-                                <span class="inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">
+                                <span
+                                    class="
+                                        inline-flex rounded-full
+                                        bg-slate-100 px-2.5 py-1
+                                        text-xs font-semibold
+                                        text-slate-600
+                                    "
+                                >
                                     {{ acesso.resultado }}
                                 </span>
 
@@ -227,7 +521,12 @@ Registros de Acesso
 
                             {% if acesso.motivo %}
 
-                                <div class="mt-2 max-w-xs text-xs text-slate-500">
+                                <div
+                                    class="
+                                        mt-2 max-w-xs
+                                        text-xs text-slate-500
+                                    "
+                                >
                                     {{ acesso.motivo }}
                                 </div>
 
@@ -236,7 +535,12 @@ Registros de Acesso
                         </td>
 
 
-                        <td class="whitespace-nowrap px-6 py-4 text-sm text-slate-600">
+                        <td
+                            class="
+                                whitespace-nowrap px-6 py-4
+                                text-sm text-slate-600
+                            "
+                        >
 
                             {% if acesso.data_hora %}
 
@@ -259,9 +563,22 @@ Registros de Acesso
                 {% else %}
 
                     <tr>
-                        <td colspan="6" class="px-6 py-16 text-center">
+                        <td
+                            colspan="6"
+                            class="
+                                px-6 py-16
+                                text-center
+                            "
+                        >
 
-                            <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-400">
+                            <div
+                                class="
+                                    mx-auto flex h-12 w-12
+                                    items-center justify-center
+                                    rounded-full bg-slate-100
+                                    text-slate-400
+                                "
+                            >
 
                                 <svg
                                     class="h-6 w-6"
@@ -280,12 +597,22 @@ Registros de Acesso
 
                             </div>
 
-                            <p class="mt-3 text-sm font-medium text-slate-600">
-                                Nenhum acesso registrado
+                            <p
+                                class="
+                                    mt-3 text-sm font-medium
+                                    text-slate-600
+                                "
+                            >
+                                Nenhum acesso encontrado
                             </p>
 
-                            <p class="mt-1 text-xs text-slate-400">
-                                As tentativas de acesso aparecerão nesta tabela.
+                            <p
+                                class="
+                                    mt-1 text-xs
+                                    text-slate-400
+                                "
+                            >
+                                Tente alterar ou remover os filtros.
                             </p>
 
                         </td>
@@ -298,6 +625,120 @@ Registros de Acesso
         </table>
 
     </div>
+
+
+    {% if paginacao.total_paginas > 1 %}
+
+        <nav
+            class="
+                flex flex-col gap-3
+                border-t border-slate-200
+                px-6 py-4
+                sm:flex-row sm:items-center
+                sm:justify-between
+            "
+            aria-label="Paginação do histórico"
+        >
+
+            <p class="text-sm text-slate-500">
+                Página {{ paginacao.pagina }} de
+                {{ paginacao.total_paginas }}
+            </p>
+
+            <div class="flex flex-wrap items-center gap-2">
+
+                {% if paginacao.pagina > 1 %}
+
+                    <a
+                        href="{{
+                            url_for(
+                                'acessos',
+                                pesquisa=filtros.pesquisa,
+                                resultado=filtros.resultado,
+                                data_inicial=filtros.data_inicial,
+                                data_final=filtros.data_final,
+                                pagina=paginacao.pagina - 1
+                            )
+                        }}"
+                        class="
+                            rounded-lg border
+                            border-slate-300
+                            px-3 py-2 text-sm
+                            font-medium text-slate-700
+                            transition hover:bg-slate-50
+                        "
+                    >
+                        Anterior
+                    </a>
+
+                {% endif %}
+
+
+                {% for numero_pagina in paginacao.paginas %}
+
+                    <a
+                        href="{{
+                            url_for(
+                                'acessos',
+                                pesquisa=filtros.pesquisa,
+                                resultado=filtros.resultado,
+                                data_inicial=filtros.data_inicial,
+                                data_final=filtros.data_final,
+                                pagina=numero_pagina
+                            )
+                        }}"
+                        class="
+                            rounded-lg px-3 py-2
+                            text-sm font-semibold transition
+                            {{
+                                'bg-blue-600 text-white'
+                                if numero_pagina
+                                == paginacao.pagina
+                                else
+                                'border border-slate-300 text-slate-700 hover:bg-slate-50'
+                            }}
+                        "
+                        {% if numero_pagina == paginacao.pagina %}
+                            aria-current="page"
+                        {% endif %}
+                    >
+                        {{ numero_pagina }}
+                    </a>
+
+                {% endfor %}
+
+
+                {% if paginacao.pagina < paginacao.total_paginas %}
+
+                    <a
+                        href="{{
+                            url_for(
+                                'acessos',
+                                pesquisa=filtros.pesquisa,
+                                resultado=filtros.resultado,
+                                data_inicial=filtros.data_inicial,
+                                data_final=filtros.data_final,
+                                pagina=paginacao.pagina + 1
+                            )
+                        }}"
+                        class="
+                            rounded-lg border
+                            border-slate-300
+                            px-3 py-2 text-sm
+                            font-medium text-slate-700
+                            transition hover:bg-slate-50
+                        "
+                    >
+                        Próxima
+                    </a>
+
+                {% endif %}
+
+            </div>
+
+        </nav>
+
+    {% endif %}
 
 </div>
 
