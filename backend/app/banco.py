@@ -224,8 +224,33 @@ def listar_colaboradores():
 # LISTAR COLABORADORES COM CARTÃO
 # ============================================================
 
-def listar_colaboradores_com_cartao():
-    """Lista colaboradores com o cartão de maior ID, se houver."""
+def listar_colaboradores_com_cartao(
+    pesquisa="",
+    status="",
+):
+    """Lista colaboradores com pesquisa e filtro de status."""
+
+    pesquisa = str(
+        pesquisa or ""
+    ).strip()
+
+    status = str(
+        status or ""
+    ).strip().upper()
+
+    if len(pesquisa) > 120:
+        raise ValueError(
+            "A pesquisa deve ter no máximo 120 caracteres."
+        )
+
+    if status not in (
+        "",
+        "ATIVO",
+        "INATIVO",
+    ):
+        raise ValueError(
+            "O status informado é inválido."
+        )
 
     from backend.app.modelos import CartaoAcesso, Colaborador
     from backend.app.orm import SessaoLocal
@@ -265,7 +290,30 @@ def listar_colaboradores_com_cartao():
                 CartaoAcesso,
                 CartaoAcesso.id == ultimo_cartao_id,
             )
-            .order_by(Colaborador.nome)
+        )
+
+        if pesquisa:
+            termo = f"%{pesquisa}%"
+
+            consulta = consulta.where(
+                or_(
+                    Colaborador.nome.ilike(termo),
+                    Colaborador.matricula.ilike(termo),
+                )
+            )
+
+        if status == "ATIVO":
+            consulta = consulta.where(
+                Colaborador.ativo.is_(True)
+            )
+
+        elif status == "INATIVO":
+            consulta = consulta.where(
+                Colaborador.ativo.is_(False)
+            )
+
+        consulta = consulta.order_by(
+            Colaborador.nome
         )
 
         resultados = sessao.execute(

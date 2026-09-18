@@ -25,7 +25,7 @@ window.addEventListener("pageshow", (evento) => {
 
 
 // ============================================================
-// CONTROLE DOS MODAIS
+// CONTROLES DA INTERFACE
 // ============================================================
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -37,12 +37,18 @@ document.addEventListener("DOMContentLoaded", () => {
         "[data-modal]"
     );
 
+
+    // ========================================================
+    // CONTROLE DOS MODAIS
+    // ========================================================
+
     function modalEstaAberto(modal) {
         return (
             modal.classList.contains("flex")
             && !modal.classList.contains("hidden")
         );
     }
+
 
     function atualizarRolagemPagina() {
         const existeModalAberto = Array.from(
@@ -55,9 +61,11 @@ document.addEventListener("DOMContentLoaded", () => {
         );
     }
 
+
     function abrirModal(modal) {
         modal.classList.remove("hidden");
         modal.classList.add("flex");
+
         modal.setAttribute(
             "aria-hidden",
             "false"
@@ -74,9 +82,11 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     }
 
+
     function fecharModal(modal) {
         modal.classList.remove("flex");
         modal.classList.add("hidden");
+
         modal.setAttribute(
             "aria-hidden",
             "true"
@@ -95,6 +105,7 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     }
 
+
     botoesAbrir.forEach((botao) => {
         botao.addEventListener("click", () => {
             const nomeModal = (
@@ -111,6 +122,7 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     });
 
+
     modais.forEach((modal) => {
         const botoesFechar = modal.querySelectorAll(
             "[data-fechar-modal]"
@@ -125,6 +137,7 @@ document.addEventListener("DOMContentLoaded", () => {
             );
         });
 
+
         modal.addEventListener(
             "click",
             (evento) => {
@@ -134,6 +147,7 @@ document.addEventListener("DOMContentLoaded", () => {
             }
         );
     });
+
 
     document.addEventListener(
         "keydown",
@@ -149,6 +163,110 @@ document.addEventListener("DOMContentLoaded", () => {
             });
         }
     );
+
+
+    // ========================================================
+    // CONFIRMAÇÃO DE AÇÕES
+    // ========================================================
+
+    const formulariosConfirmacao = (
+        document.querySelectorAll(
+            "[data-confirmacao]"
+        )
+    );
+
+    formulariosConfirmacao.forEach(
+        (formulario) => {
+            formulario.addEventListener(
+                "submit",
+                (evento) => {
+                    const mensagem = (
+                        formulario.dataset.confirmacao
+                    );
+
+                    if (
+                        mensagem
+                        && !window.confirm(mensagem)
+                    ) {
+                        evento.preventDefault();
+                    }
+                }
+            );
+        }
+    );
+
+
+       // ========================================================
+    // IMPRESSÃO DO CRACHÁ
+    // ========================================================
+
+    const botoesImprimirCracha = (
+        document.querySelectorAll(
+            "[data-imprimir-cracha]"
+        )
+    );
+
+    function prepararImpressaoCracha() {
+        const cracha = document.querySelector(
+            "#cracha-impressao"
+        );
+
+        if (!cracha) {
+            return;
+        }
+
+        const areaAnterior = document.querySelector(
+            "#area-impressao-cracha"
+        );
+
+        if (areaAnterior) {
+            areaAnterior.remove();
+        }
+
+        const areaImpressao = document.createElement(
+            "div"
+        );
+
+        areaImpressao.id = "area-impressao-cracha";
+
+        const copiaCracha = cracha.cloneNode(
+            true
+        );
+
+        copiaCracha.removeAttribute("id");
+
+        areaImpressao.appendChild(
+            copiaCracha
+        );
+
+        document.body.appendChild(
+            areaImpressao
+        );
+
+        function removerAreaImpressao() {
+            areaImpressao.remove();
+        }
+
+        window.addEventListener(
+            "afterprint",
+            removerAreaImpressao,
+            {
+                once: true,
+            }
+        );
+
+        window.requestAnimationFrame(() => {
+            window.print();
+        });
+    }
+
+    botoesImprimirCracha.forEach((botao) => {
+        botao.addEventListener(
+            "click",
+            prepararImpressaoCracha
+        );
+    });
+
 
     atualizarRolagemPagina();
 });

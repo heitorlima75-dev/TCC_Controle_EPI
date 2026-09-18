@@ -679,6 +679,16 @@ def criar_app():
             "setor": "",
             "funcao": "",
         }
+        filtros = {
+            "pesquisa": request.args.get(
+            "pesquisa",
+                "",
+            ).strip(),
+            "status": request.args.get(
+                "status",
+                "",
+            ).strip().upper(),
+        }
 
         if request.method == "POST":
             dados_formulario = {
@@ -728,8 +738,17 @@ def criar_app():
 
         try:
             lista_colaboradores = (
-                listar_colaboradores_com_cartao()
+                listar_colaboradores_com_cartao(
+                    pesquisa=filtros["pesquisa"],
+                    status=filtros["status"],
+                )
             )
+
+        except ValueError as excecao:
+            lista_colaboradores = []
+
+            if erro is None:
+                erro = str(excecao)
 
         except Exception:
             app.logger.exception(
@@ -798,6 +817,7 @@ def criar_app():
         return render_template(
             "colaboradores.html",
             colaboradores=lista_colaboradores,
+            filtros=filtros,
             erro=erro,
             mensagem=mensagem,
             dados_formulario=dados_formulario,

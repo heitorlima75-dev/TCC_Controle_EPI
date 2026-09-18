@@ -2,3 +2,208 @@
 
 @source "../templates";
 @source "../static/js";
+/* Área temporária criada pelo JavaScript para impressão */
+#area-impressao-cracha {
+    display: none;
+}
+
+
+@media print {
+    @page {
+        size: 85.6mm 54mm;
+        margin: 0;
+    }
+
+    html,
+    body {
+        width: 85.6mm !important;
+        height: 54mm !important;
+        min-height: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        overflow: hidden !important;
+        background: #ffffff !important;
+    }
+
+    /*
+     * Esconde completamente o sistema.
+     * Diferentemente de visibility, display:none não ocupa espaço
+     * e não cria páginas em branco.
+     */
+    body > * {
+        display: none !important;
+    }
+
+    body > #area-impressao-cracha {
+        position: fixed !important;
+        inset: 0 !important;
+        display: block !important;
+        width: 85.6mm !important;
+        height: 54mm !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        overflow: hidden !important;
+    }
+
+    #area-impressao-cracha > article {
+        position: relative !important;
+        display: block !important;
+        width: 85.6mm !important;
+        max-width: none !important;
+        height: 54mm !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        border: 0 !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+        overflow: hidden !important;
+        background: #ffffff !important;
+        aspect-ratio: auto !important;
+
+        print-color-adjust: exact !important;
+        -webkit-print-color-adjust: exact !important;
+    }
+
+
+    /* Cabeçalho do crachá */
+
+    #area-impressao-cracha .cracha-cabecalho {
+        box-sizing: border-box !important;
+        display: flex !important;
+        height: 10.5mm !important;
+        padding: 1.5mm 4mm !important;
+    }
+
+    #area-impressao-cracha
+    .cracha-cabecalho
+    > div
+    > p:first-child {
+        font-size: 11pt !important;
+        line-height: 1 !important;
+    }
+
+    #area-impressao-cracha
+    .cracha-cabecalho
+    > div
+    > p:last-child {
+        margin-top: 0.8mm !important;
+        font-size: 6pt !important;
+        line-height: 1 !important;
+    }
+
+    #area-impressao-cracha
+    .cracha-cabecalho
+    > span {
+        padding: 1mm 3mm !important;
+        font-size: 6.5pt !important;
+        line-height: 1 !important;
+    }
+
+
+    /* Conteúdo principal */
+
+    #area-impressao-cracha .cracha-conteudo {
+        box-sizing: border-box !important;
+        display: grid !important;
+        grid-template-columns: minmax(0, 1fr) 29mm !important;
+        align-items: center !important;
+        gap: 2mm !important;
+        height: 37.5mm !important;
+        padding: 2mm 4mm 5.5mm !important;
+    }
+
+    #area-impressao-cracha
+    .cracha-conteudo
+    > div:first-child
+    > p {
+        font-size: 6pt !important;
+        line-height: 1 !important;
+    }
+
+    #area-impressao-cracha .cracha-nome {
+        max-width: 43mm !important;
+        margin-top: 1mm !important;
+        font-size: 12pt !important;
+        line-height: 1.05 !important;
+    }
+
+    #area-impressao-cracha
+    .cracha-conteudo
+    > div:first-child
+    > div {
+        margin-top: 1.5mm !important;
+    }
+
+    #area-impressao-cracha
+    .cracha-conteudo
+    > div:first-child
+    > div
+    > *
+    + * {
+        margin-top: 0.7mm !important;
+    }
+
+    #area-impressao-cracha
+    .cracha-conteudo
+    > div:first-child
+    > div
+    > div
+    > p:first-child {
+        font-size: 5.5pt !important;
+        line-height: 1 !important;
+    }
+
+    #area-impressao-cracha .cracha-matricula,
+    #area-impressao-cracha .cracha-informacao {
+        max-width: 43mm !important;
+        margin-top: 0.3mm !important;
+        font-size: 8pt !important;
+        line-height: 1.05 !important;
+    }
+
+
+    /* QR Code */
+
+    #area-impressao-cracha
+    .cracha-conteudo
+    > div:last-child {
+        width: 29mm !important;
+    }
+
+    #area-impressao-cracha
+    .cracha-conteudo
+    > div:last-child
+    > div {
+        box-sizing: border-box !important;
+        display: inline-block !important;
+        padding: 1mm !important;
+        border-radius: 2mm !important;
+    }
+
+    #area-impressao-cracha .cracha-qrcode {
+        display: block !important;
+        width: 25mm !important;
+        height: 25mm !important;
+    }
+
+    #area-impressao-cracha
+    .cracha-conteudo
+    > div:last-child
+    > p {
+        margin-top: 0.8mm !important;
+        font-size: 6pt !important;
+        line-height: 1 !important;
+    }
+
+
+    /* Rodapé */
+
+    #area-impressao-cracha .cracha-rodape {
+        box-sizing: border-box !important;
+        display: flex !important;
+        height: 6mm !important;
+        padding: 1.2mm 4mm !important;
+        font-size: 5.5pt !important;
+        line-height: 1 !important;
+    }
+}
