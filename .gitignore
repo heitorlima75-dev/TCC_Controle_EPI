@@ -50,3 +50,6 @@ backend/models/*
 
 # Dependências do Tailwind
 node_modules/
+
+# Credenciais do ESP32
+arduino/**/secrets.h
