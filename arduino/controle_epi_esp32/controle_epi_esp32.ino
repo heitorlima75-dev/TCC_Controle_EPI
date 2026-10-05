@@ -22,6 +22,19 @@ const int MQTT_QOS = 1;
 
 
 // ============================================================
+// CONFIGURAÇÕES DOS LEDS
+// ============================================================
+
+const int PINO_LED_VERDE = 25;
+const int PINO_LED_VERMELHO = 26;
+
+const unsigned long TEMPO_SINALIZACAO = 3000;
+
+bool sinalizacaoAtiva = false;
+unsigned long inicioSinalizacao = 0;
+
+
+// ============================================================
 // CERTIFICADO RAIZ DO LET'S ENCRYPT
 // ISRG ROOT X1
 // ============================================================
@@ -74,12 +87,103 @@ const unsigned long INTERVALO_RECONEXAO_MQTT = 5000;
 
 
 // ============================================================
+// CONTROLE DOS LEDS
+// ============================================================
+
+void desligarLeds() {
+    digitalWrite(
+        PINO_LED_VERDE,
+        LOW
+    );
+
+    digitalWrite(
+        PINO_LED_VERMELHO,
+        LOW
+    );
+}
+
+
+void sinalizarLiberado() {
+    digitalWrite(
+        PINO_LED_VERMELHO,
+        LOW
+    );
+
+    digitalWrite(
+        PINO_LED_VERDE,
+        HIGH
+    );
+
+    inicioSinalizacao = millis();
+    sinalizacaoAtiva = true;
+
+    Serial.println(
+        "Resultado identificado: LIBERADO"
+    );
+
+    Serial.println(
+        "LED verde acionado por 3 segundos."
+    );
+}
+
+
+void sinalizarNegado() {
+    digitalWrite(
+        PINO_LED_VERDE,
+        LOW
+    );
+
+    digitalWrite(
+        PINO_LED_VERMELHO,
+        HIGH
+    );
+
+    inicioSinalizacao = millis();
+    sinalizacaoAtiva = true;
+
+    Serial.println(
+        "Resultado identificado: NEGADO"
+    );
+
+    Serial.println(
+        "LED vermelho acionado por 3 segundos."
+    );
+}
+
+
+void atualizarSinalizacao() {
+    if (!sinalizacaoAtiva) {
+        return;
+    }
+
+    unsigned long momentoAtual = millis();
+
+    if (
+        momentoAtual - inicioSinalizacao
+        >= TEMPO_SINALIZACAO
+    ) {
+        desligarLeds();
+
+        sinalizacaoAtiva = false;
+
+        Serial.println(
+            "Sinalização finalizada."
+        );
+    }
+}
+
+
+// ============================================================
 // CONEXÃO WI-FI
 // ============================================================
 
 void conectarWifi() {
     Serial.println();
-    Serial.print("Conectando ao Wi-Fi: ");
+
+    Serial.print(
+        "Conectando ao Wi-Fi: "
+    );
+
     Serial.println(WIFI_SSID);
 
     WiFi.mode(WIFI_STA);
@@ -117,7 +221,9 @@ void conectarWifi() {
         ESP.restart();
     }
 
-    Serial.println("Wi-Fi conectado com sucesso.");
+    Serial.println(
+        "Wi-Fi conectado com sucesso."
+    );
 
     Serial.print("Endereço IP: ");
     Serial.println(WiFi.localIP());
@@ -178,6 +284,38 @@ void sincronizarRelogio() {
 
 
 // ============================================================
+// INTERPRETAÇÃO DA MENSAGEM MQTT
+// ============================================================
+
+String normalizarMensagem(
+    String mensagem
+) {
+    mensagem.replace(" ", "");
+    mensagem.replace("\n", "");
+    mensagem.replace("\r", "");
+    mensagem.replace("\t", "");
+
+    return mensagem;
+}
+
+
+bool mensagemPossuiResultado(
+    const String& mensagem,
+    const char* resultado
+) {
+    String trechoEsperado =
+        "\"resultado\":\"";
+
+    trechoEsperado += resultado;
+    trechoEsperado += "\"";
+
+    return (
+        mensagem.indexOf(trechoEsperado) >= 0
+    );
+}
+
+
+// ============================================================
 // RECEBIMENTO DAS MENSAGENS MQTT
 // ============================================================
 
@@ -201,9 +339,14 @@ void receberMensagem(
     }
 
     Serial.println();
-    Serial.println("================================");
 
-    Serial.println("Mensagem MQTT recebida");
+    Serial.println(
+        "================================"
+    );
+
+    Serial.println(
+        "Mensagem MQTT recebida"
+    );
 
     Serial.print("Tópico: ");
     Serial.println(topico);
@@ -211,7 +354,38 @@ void receberMensagem(
     Serial.print("Conteúdo: ");
     Serial.println(mensagem);
 
-    Serial.println("================================");
+    String mensagemNormalizada =
+        normalizarMensagem(mensagem);
+
+    if (
+        mensagemPossuiResultado(
+            mensagemNormalizada,
+            "LIBERADO"
+        )
+    ) {
+        sinalizarLiberado();
+    }
+    else if (
+        mensagemPossuiResultado(
+            mensagemNormalizada,
+            "NEGADO"
+        )
+    ) {
+        sinalizarNegado();
+    }
+    else {
+        Serial.println(
+            "Resultado MQTT não reconhecido."
+        );
+
+        Serial.println(
+            "Nenhum LED foi acionado."
+        );
+    }
+
+    Serial.println(
+        "================================"
+    );
 }
 
 
@@ -247,6 +421,7 @@ bool conectarMqtt() {
     }
 
     Serial.println();
+
     Serial.println(
         "Conectando ao HiveMQ..."
     );
@@ -294,8 +469,13 @@ bool conectarMqtt() {
         return false;
     }
 
-    Serial.print("Inscrito no tópico: ");
-    Serial.println(MQTT_TOPIC_COMANDO);
+    Serial.print(
+        "Inscrito no tópico: "
+    );
+
+    Serial.println(
+        MQTT_TOPIC_COMANDO
+    );
 
     Serial.println(
         "Aguardando mensagens..."
@@ -314,7 +494,20 @@ void setup() {
 
     delay(1000);
 
+    pinMode(
+        PINO_LED_VERDE,
+        OUTPUT
+    );
+
+    pinMode(
+        PINO_LED_VERMELHO,
+        OUTPUT
+    );
+
+    desligarLeds();
+
     Serial.println();
+
     Serial.println(
         "================================"
     );
@@ -361,7 +554,8 @@ void loop() {
     }
 
     if (!clienteMqtt.connected()) {
-        unsigned long momentoAtual = millis();
+        unsigned long momentoAtual =
+            millis();
 
         if (
             momentoAtual
@@ -376,6 +570,8 @@ void loop() {
     }
 
     clienteMqtt.loop();
+
+    atualizarSinalizacao();
 
     delay(10);
 }
