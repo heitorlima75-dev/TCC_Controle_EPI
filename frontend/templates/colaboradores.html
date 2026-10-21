@@ -36,12 +36,14 @@ Colaboradores
 <form
     method="get"
     action="{{ url_for('colaboradores') }}"
-    class="mb-6 rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+    class="mb-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5"
 >
 
-    <div class="grid gap-4 md:grid-cols-[minmax(0,1fr)_220px_auto] md:items-end">
+    <div
+        class="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(260px,1fr)_220px_auto] xl:items-end"
+    >
 
-        <div>
+        <div class="min-w-0">
             <label
                 for="pesquisa"
                 class="mb-1.5 block text-sm font-medium text-slate-700"
@@ -56,11 +58,11 @@ Colaboradores
                 maxlength="120"
                 value="{{ filtros.pesquisa }}"
                 placeholder="Nome ou matrícula"
-                class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                class="w-full min-w-0 rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
             >
         </div>
 
-        <div>
+        <div class="min-w-0">
             <label
                 for="status"
                 class="mb-1.5 block text-sm font-medium text-slate-700"
@@ -71,7 +73,7 @@ Colaboradores
             <select
                 id="status"
                 name="status"
-                class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                class="w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
             >
                 <option value="">
                     Todos
@@ -93,17 +95,17 @@ Colaboradores
             </select>
         </div>
 
-        <div class="flex gap-2">
+        <div class="flex flex-col gap-2 sm:flex-row">
             <button
                 type="submit"
-                class="flex-1 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700"
+                class="inline-flex w-full items-center justify-center rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 sm:flex-1 xl:w-auto xl:flex-none"
             >
                 Filtrar
             </button>
 
             <a
                 href="{{ url_for('colaboradores') }}"
-                class="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                class="inline-flex w-full items-center justify-center rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 sm:flex-1 xl:w-auto xl:flex-none"
             >
                 Limpar
             </a>
