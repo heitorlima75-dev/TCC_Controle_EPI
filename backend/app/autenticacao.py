@@ -118,6 +118,7 @@ def configurar_autenticacao(app):
     rotas_publicas = {
         "static",
         "login",
+        "healthz",
         "api_status",
         "api_validar_qrcode",
         "api_registrar_acesso",

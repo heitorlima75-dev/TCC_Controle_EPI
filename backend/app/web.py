@@ -217,6 +217,31 @@ def criar_app():
 
         return rota_protegida
 
+        # ========================================================
+    # HEALTH CHECK DO RENDER
+    # ========================================================
+
+    @app.get("/healthz")
+    def healthz():
+        """
+        Verifica somente se a aplicação Flask está respondendo.
+
+        Esta rota não consulta o banco de dados para evitar
+        conexões desnecessárias durante as verificações
+        automáticas do Render.
+        """
+
+        resposta = jsonify(
+            {
+                "status": "ok",
+                "aplicacao": "controle_epi",
+            }
+        )
+
+        resposta.headers["Cache-Control"] = "no-store"
+
+        return resposta, 200
+
     # ========================================================
     # API - STATUS DO SISTEMA
     # ========================================================
