@@ -856,9 +856,9 @@ def registrar_acesso(
 # ============================================================
 
 def obter_resumo_dashboard():
-    """Obtém os totais exibidos no dashboard."""
-
-    from sqlalchemy import func, select
+    """
+    Obtém os totais do dashboard usando uma única consulta.
+    """
 
     from backend.app.modelos import (
         Colaborador,
@@ -867,26 +867,52 @@ def obter_resumo_dashboard():
     from backend.app.orm import SessaoLocal
 
     with SessaoLocal() as sessao:
-        total_colaboradores = sessao.scalar(
-            select(func.count(Colaborador.id))
+        total_colaboradores = (
+            select(
+                func.count(Colaborador.id)
+            )
+            .scalar_subquery()
         )
 
-        acessos_liberados = sessao.scalar(
-            select(func.count(RegistroAcesso.id)).where(
-                RegistroAcesso.resultado == "LIBERADO"
-            )
+        consulta = select(
+            total_colaboradores.label(
+                "total_colaboradores"
+            ),
+            func.count(
+                RegistroAcesso.id
+            ).filter(
+                RegistroAcesso.resultado
+                == "LIBERADO"
+            ).label(
+                "acessos_liberados"
+            ),
+            func.count(
+                RegistroAcesso.id
+            ).filter(
+                RegistroAcesso.resultado
+                == "NEGADO"
+            ).label(
+                "acessos_negados"
+            ),
         )
 
-        acessos_negados = sessao.scalar(
-            select(func.count(RegistroAcesso.id)).where(
-                RegistroAcesso.resultado == "NEGADO"
-            )
-        )
+        resultado = sessao.execute(
+            consulta
+        ).mappings().one()
 
         return {
-            "total_colaboradores": total_colaboradores or 0,
-            "acessos_liberados": acessos_liberados or 0,
-            "acessos_negados": acessos_negados or 0,
+            "total_colaboradores": (
+                resultado["total_colaboradores"]
+                or 0
+            ),
+            "acessos_liberados": (
+                resultado["acessos_liberados"]
+                or 0
+            ),
+            "acessos_negados": (
+                resultado["acessos_negados"]
+                or 0
+            ),
         }
 
 
