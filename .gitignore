@@ -53,3 +53,8 @@ node_modules/
 
 # Credenciais do ESP32
 arduino/**/secrets.h
+
+# YOLO - modelos, resultados e datasets locais
+*.pt
+runs/
+vision/datasets/
