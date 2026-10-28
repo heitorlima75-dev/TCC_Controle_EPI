@@ -58,3 +58,4 @@ arduino/**/secrets.h
 *.pt
 runs/
 vision/datasets/
+vision/dataset_local/
