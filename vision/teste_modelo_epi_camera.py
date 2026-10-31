@@ -26,7 +26,7 @@ CAMERA_INDEX = int(
 CAMINHO_MODELO = (
     PASTA_VISION
     / "modelos"
-    / "controle_epi_yolo26n_v1.pt"
+    / "controle_epi_yolo26n_webcam_v3_best.pt"
 )
 
 CONFIANCA_MINIMA = 0.25
