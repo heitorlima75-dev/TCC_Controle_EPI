@@ -1,359 +1,270 @@
+"""Cliente local: QR Code, verificação de EPI e registro pela API."""
+
 import os
 from pathlib import Path
 from time import monotonic
 
 import cv2
 from dotenv import load_dotenv
+from ultralytics import YOLO
 
-from backend.app.cliente_api import validar_qrcode_api
-from backend.app.leitor_qrcode import (
-    STATUS_AGUARDANDO_QR,
-    STATUS_IDENTIFICADO,
-    STATUS_NAO_CADASTRADO,
-    criar_detector_qrcode,
-    ler_qrcode_no_frame,
-)
+from backend.app.cliente_api import registrar_acesso_api, validar_qrcode_api
+from backend.app.leitor_qrcode import criar_detector_qrcode, ler_qrcode_no_frame
 
 
 PASTA_PROJETO = Path(__file__).resolve().parents[2]
-
 load_dotenv(PASTA_PROJETO / ".env")
 
-CAMERA_INDEX = int(
-    os.getenv("CAMERA_INDEX", "0")
+CAMERA_INDEX = int(os.getenv("CAMERA_INDEX", "0"))
+CAMINHO_MODELO = (
+    PASTA_PROJETO / "vision" / "modelos"
+    / "controle_epi_yolo26n_webcam_v3_best.pt"
 )
 
-TEMPO_PARA_NOVA_LEITURA = 1.5
-TEMPO_REPETIR_FALHA_API = 3.0
-
-STATUS_CARTAO_CANCELADO = "CARTAO_CANCELADO"
-STATUS_COLABORADOR_INATIVO = "COLABORADOR_INATIVO"
-STATUS_API_INDISPONIVEL = "API_INDISPONIVEL"
-STATUS_RESPOSTA_INVALIDA = "RESPOSTA_INVALIDA"
-STATUS_CODIGO_QR_INVALIDO = "CODIGO_QR_INVALIDO"
-
-STATUS_DE_FALHA_API = {
-    STATUS_API_INDISPONIVEL,
-    STATUS_RESPOSTA_INVALIDA,
-}
+CONFIANCA_INFERENCIA = 0.25
+CONFIANCA_PESSOA = 0.50
+CONFIANCA_EPI = 0.60
+CONFIANCA_AUSENCIA = 0.25
+FRAMES_CONFIRMAR = 5
+PRAZO_VERIFICACAO = 10.0
+TEMPO_REARMAR_QR = 1.5
 
 
-def desenhar_contorno(
-    frame,
-    pontos,
-    cor,
-):
-    """Desenha o contorno do QR Code."""
-
-    if pontos is None:
-        return
-
-    pontos_desenho = (
-        pontos
-        .astype(int)
-        .reshape(-1, 2)
-    )
-
-    cv2.polylines(
-        frame,
-        [pontos_desenho],
-        True,
-        cor,
-        3,
-    )
+def abrir_camera(indice):
+    camera = cv2.VideoCapture(indice, cv2.CAP_DSHOW)
+    if camera.isOpened():
+        return camera
+    camera.release()
+    return cv2.VideoCapture(indice)
 
 
-def escrever_status(
-    frame,
-    texto,
-    cor,
-):
-    """Exibe o estado atual do monitoramento."""
+def avaliar_epis(modelo, frame):
+    """Aceita apenas uma pessoa e EPIs associados à sua região da cabeça."""
+    resultado = modelo.predict(
+        source=frame,
+        conf=CONFIANCA_INFERENCIA,
+        imgsz=640,
+        device="cpu",
+        verbose=False,
+    )[0]
+    imagem = resultado.plot()
+    deteccoes = []
 
-    cv2.rectangle(
-        frame,
-        (0, 0),
-        (frame.shape[1], 70),
-        (20, 20, 20),
-        -1,
-    )
+    if resultado.boxes is not None:
+        for caixa in resultado.boxes:
+            deteccoes.append(
+                (
+                    resultado.names[int(caixa.cls.item())],
+                    float(caixa.conf.item()),
+                    [float(valor) for valor in caixa.xyxy[0].tolist()],
+                )
+            )
 
-    cv2.putText(
-        frame,
-        texto[:65],
-        (20, 43),
-        cv2.FONT_HERSHEY_SIMPLEX,
-        0.7,
-        cor,
-        2,
-    )
+    pessoas = [
+        (confianca, coordenadas)
+        for nome, confianca, coordenadas in deteccoes
+        if nome == "pessoa"
+    ]
+    if len(pessoas) != 1 or pessoas[0][0] < CONFIANCA_PESSOA:
+        return imagem, False, False, None, None, "Mostre apenas uma pessoa"
 
+    x1, y1, x2, y2 = pessoas[0][1]
+    altura = y2 - y1
+    if altura <= 0:
+        return imagem, False, False, None, None, "Pessoa fora de quadro"
 
-def consultar_qrcode_na_api(
-    codigo_qr,
-    pontos,
-):
-    """
-    Consulta o QR Code na API e acrescenta
-    os dados relacionados ao frame.
-    """
-
-    try:
-        resultado = validar_qrcode_api(
-            codigo_qr
-        )
-
-    except ValueError as erro:
-        resultado = {
-            "status": STATUS_CODIGO_QR_INVALIDO,
-            "mensagem": str(erro),
-            "qr_valido": False,
-            "colaborador": None,
-        }
-
-    return {
-        **resultado,
-        "codigo_qr": codigo_qr,
-        "pontos": pontos,
+    confiancas = {
+        "capacete": 0.0,
+        "sem_capacete": 0.0,
+        "oculos_protecao": 0.0,
+        "sem_oculos": 0.0,
     }
+    for nome, confianca, (cx1, cy1, cx2, cy2) in deteccoes:
+        if nome not in confiancas:
+            continue
+        centro_x = (cx1 + cx2) / 2
+        centro_y = (cy1 + cy2) / 2
+        limite_y = y1 + altura * (0.65 if "oculos" in nome else 0.55)
+        if x1 <= centro_x <= x2 and y1 <= centro_y <= limite_y:
+            confiancas[nome] = max(confiancas[nome], confianca)
+
+    capacete_ok = (
+        confiancas["capacete"] >= CONFIANCA_EPI
+        and confiancas["sem_capacete"] < CONFIANCA_AUSENCIA
+    )
+    oculos_ok = (
+        confiancas["oculos_protecao"] >= CONFIANCA_EPI
+        and confiancas["sem_oculos"] < CONFIANCA_AUSENCIA
+    )
+
+    return (
+        imagem,
+        capacete_ok,
+        oculos_ok,
+        confiancas["capacete"] if capacete_ok else None,
+        confiancas["oculos_protecao"] if oculos_ok else None,
+        "Capacete e oculos OK" if capacete_ok and oculos_ok
+        else "Ajuste os EPIs e olhe para a camera",
+    )
+
+
+def desenhar_status(frame, texto, cor):
+    cv2.rectangle(frame, (0, 0), (frame.shape[1], 75), (20, 20, 20), -1)
+    cv2.putText(
+        frame, texto[:65], (15, 44), cv2.FONT_HERSHEY_SIMPLEX,
+        0.65, cor, 2, cv2.LINE_AA,
+    )
 
 
 def executar_monitoramento():
-    """
-    Executa o monitoramento real da câmera.
+    if not CAMINHO_MODELO.is_file():
+        raise FileNotFoundError(f"Modelo não encontrado: {CAMINHO_MODELO}")
 
-    O QR Code é detectado localmente pelo OpenCV, mas sua
-    validação é realizada pela API configurada no .env.
-
-    Este processo não acessa o PostgreSQL diretamente.
-    """
-
-    camera = cv2.VideoCapture(
-        CAMERA_INDEX
-    )
-
-    detector = criar_detector_qrcode()
-
-    ultimo_codigo_consultado = None
-    ultimo_resultado = None
-    horario_ultima_consulta = 0.0
-    inicio_ausencia_qr = None
-
+    modelo = YOLO(str(CAMINHO_MODELO))
+    camera = abrir_camera(CAMERA_INDEX)
     if not camera.isOpened():
-        raise RuntimeError(
-            f"Não foi possível abrir "
-            f"a câmera {CAMERA_INDEX}."
-        )
+        raise RuntimeError(f"Não foi possível abrir a câmera {CAMERA_INDEX}.")
 
-    print("\nMONITORAMENTO INICIADO")
-    print(f"Câmera utilizada: {CAMERA_INDEX}")
-    print(
-        "A validação do QR Code será feita pela API."
-    )
-    print(
-        "Apresente o QR Code de um colaborador cadastrado."
-    )
-    print("Pressione Q para encerrar.")
+    detector_qr = criar_detector_qrcode()
+    codigo_ativo = None
+    validacao = None
+    concluido = False
+    inicio_verificacao = None
+    ultimo_qr_visto = 0.0
+    momento_conclusao = 0.0
+    confirmacoes = 0
+    status_final = "Aguardando QR Code"
+    cor_final = (0, 255, 255)
+
+    print(f"Modelo carregado: {CAMINHO_MODELO.name}")
+    print("Apresente o QR Code e depois mostre os EPIs. Q para sair.")
 
     try:
         while True:
             sucesso, frame = camera.read()
-
             if not sucesso:
-                raise RuntimeError(
-                    "Não foi possível capturar "
-                    "a imagem da câmera."
-                )
+                raise RuntimeError("Não foi possível capturar a imagem da câmera.")
 
-            leitura = ler_qrcode_no_frame(
-                frame=frame,
-                detector=detector,
-            )
+            agora = monotonic()
+            leitura = ler_qrcode_no_frame(frame, detector_qr)
+            codigo_lido = leitura["codigo_qr"]
 
-            codigo_qr = leitura["codigo_qr"]
-            pontos = leitura["pontos"]
+            # Após a retirada do cartão, um novo QR pode iniciar outra tentativa.
+            if codigo_lido:
+                ultimo_qr_visto = agora
 
-            if codigo_qr is None:
-                resultado = {
-                    "status": STATUS_AGUARDANDO_QR,
-                    "mensagem": (
-                        "Aguardando apresentacao "
-                        "do QR Code."
-                    ),
-                    "codigo_qr": None,
-                    "qr_valido": None,
-                    "pontos": pontos,
-                    "colaborador": None,
-                }
+            if (
+                concluido and not codigo_lido
+                and agora - ultimo_qr_visto >= TEMPO_REARMAR_QR
+                and agora - momento_conclusao >= 3.0
+            ):
+                codigo_ativo = None
+                validacao = None
+                concluido = False
+                status_final = "Aguardando QR Code"
+                cor_final = (0, 255, 255)
 
-                if inicio_ausencia_qr is None:
-                    inicio_ausencia_qr = monotonic()
+            if codigo_lido and codigo_lido != codigo_ativo:
+                codigo_ativo = codigo_lido
+                validacao = None
+                concluido = False
+                confirmacoes = 0
+                inicio_verificacao = None
 
-                tempo_sem_qr = (
-                    monotonic()
-                    - inicio_ausencia_qr
-                )
+            if codigo_ativo and validacao is None and not concluido:
+                try:
+                    validacao = validar_qrcode_api(codigo_ativo)
+                except ValueError as erro:
+                    validacao = {"status": "QR_INVALIDO", "mensagem": str(erro)}
 
-                if (
-                    tempo_sem_qr
-                    >= TEMPO_PARA_NOVA_LEITURA
-                ):
-                    ultimo_codigo_consultado = None
-                    ultimo_resultado = None
-                    horario_ultima_consulta = 0.0
-
-            else:
-                inicio_ausencia_qr = None
-                horario_atual = monotonic()
-
-                falha_anterior_da_api = (
-                    ultimo_resultado is not None
-                    and ultimo_resultado.get("status")
-                    in STATUS_DE_FALHA_API
-                )
-
-                tempo_para_repetir = (
-                    horario_atual
-                    - horario_ultima_consulta
-                    >= TEMPO_REPETIR_FALHA_API
-                )
-
-                precisa_consultar = (
-                    codigo_qr
-                    != ultimo_codigo_consultado
-                    or ultimo_resultado is None
-                    or (
-                        falha_anterior_da_api
-                        and tempo_para_repetir
-                    )
-                )
-
-                if precisa_consultar:
-                    resultado = consultar_qrcode_na_api(
-                        codigo_qr=codigo_qr,
-                        pontos=pontos,
-                    )
-
-                    ultimo_codigo_consultado = codigo_qr
-                    ultimo_resultado = resultado
-                    horario_ultima_consulta = horario_atual
-
-                    print(
-                        "\n"
-                        + resultado.get(
-                            "mensagem",
-                            "Resultado sem mensagem.",
-                        )
-                    )
-
+                if validacao.get("status") == "IDENTIFICADO":
+                    inicio_verificacao = agora
+                    print("QR validado. Verificando capacete e óculos...")
                 else:
-                    resultado = {
-                        **ultimo_resultado,
-                        "pontos": pontos,
-                    }
+                    status_final = validacao.get("mensagem", "QR não autorizado")
+                    cor_final = (0, 0, 255)
+                    concluido = True
+                    momento_conclusao = agora
+                    print(status_final)
 
-            status = resultado["status"]
-            colaborador = resultado.get("colaborador")
+            imagem = frame
+            texto = status_final if concluido else "Aguardando QR Code"
+            cor = cor_final if concluido else (0, 255, 255)
 
-            if (
-                status == STATUS_IDENTIFICADO
-                and colaborador is not None
-            ):
-                desenhar_contorno(
-                    frame,
-                    pontos,
-                    (0, 255, 0),
-                )
-
-                escrever_status(
-                    frame,
+            if validacao and validacao.get("status") == "IDENTIFICADO" and not concluido:
+                try:
                     (
-                        "Identificado: "
-                        f"{colaborador['nome']} - "
-                        f"{colaborador['matricula']}"
-                    ),
-                    (0, 255, 0),
-                )
+                        imagem, capacete_ok, oculos_ok,
+                        confianca_capacete, confianca_oculos, mensagem,
+                    ) = avaliar_epis(modelo, frame)
+                except Exception as erro:
+                    # Falha de inferência jamais libera a passagem.
+                    print(f"Falha ao analisar EPI: {erro}")
+                    imagem = frame
+                    capacete_ok = oculos_ok = False
+                    confianca_capacete = confianca_oculos = None
+                    mensagem = "Falha na leitura de EPI"
 
-            elif status == STATUS_CARTAO_CANCELADO:
-                desenhar_contorno(
-                    frame,
-                    pontos,
-                    (0, 0, 255),
-                )
+                confirmacoes = confirmacoes + 1 if capacete_ok and oculos_ok else 0
+                tempo = agora - inicio_verificacao
+                aprovado = confirmacoes >= FRAMES_CONFIRMAR
+                encerrado = aprovado or tempo >= PRAZO_VERIFICACAO
 
-                escrever_status(
-                    frame,
-                    "Cartao cancelado",
-                    (0, 0, 255),
-                )
+                if encerrado:
+                    # Um frame isolado nunca pode aprovar os dois EPIs.
+                    if not aprovado and capacete_ok and oculos_ok:
+                        capacete_ok = oculos_ok = False
+                        confianca_capacete = confianca_oculos = None
 
-            elif status == STATUS_COLABORADOR_INATIVO:
-                desenhar_contorno(
-                    frame,
-                    pontos,
-                    (0, 0, 255),
-                )
+                    try:
+                        resposta = registrar_acesso_api(
+                            codigo_qr=codigo_ativo,
+                            capacete_detectado=bool(capacete_ok),
+                            oculos_detectado=bool(oculos_ok),
+                            confianca_capacete=confianca_capacete,
+                            confianca_oculos=confianca_oculos,
+                        )
+                    except ValueError as erro:
+                        resposta = {
+                            "status": "FALHA_REGISTRO",
+                            "mensagem": str(erro),
+                        }
 
-                escrever_status(
-                    frame,
-                    "Colaborador inativo",
-                    (0, 0, 255),
-                )
+                    registro = resposta.get("registro") or {}
+                    if (
+                        resposta.get("status") == "ACESSO_REGISTRADO"
+                        and registro.get("resultado") in {"LIBERADO", "NEGADO"}
+                    ):
+                        resultado = registro["resultado"]
+                        status_final = (
+                            f"{resultado}: {resposta.get('mensagem', '')}"
+                        )
+                        cor_final = (
+                            (0, 220, 0) if resultado == "LIBERADO"
+                            else (0, 0, 255)
+                        )
+                    else:
+                        status_final = "Falha no registro: acesso bloqueado"
+                        cor_final = (0, 0, 255)
 
-            elif status in {
-                STATUS_NAO_CADASTRADO,
-                STATUS_CODIGO_QR_INVALIDO,
-            }:
-                desenhar_contorno(
-                    frame,
-                    pontos,
-                    (0, 0, 255),
-                )
+                    print(status_final)
+                    concluido = True  # Evita vários POSTs para o mesmo QR.
+                    momento_conclusao = agora
+                    texto, cor = status_final, cor_final
+                else:
+                    texto = (
+                        f"{mensagem} "
+                        f"({max(0, PRAZO_VERIFICACAO - tempo):.0f}s)"
+                    )
+                    cor = (0, 255, 255)
 
-                escrever_status(
-                    frame,
-                    "QR Code nao autorizado",
-                    (0, 0, 255),
-                )
-
-            elif status in STATUS_DE_FALHA_API:
-                desenhar_contorno(
-                    frame,
-                    pontos,
-                    (0, 165, 255),
-                )
-
-                escrever_status(
-                    frame,
-                    "API indisponivel - tentando novamente",
-                    (0, 165, 255),
-                )
-
-            else:
-                escrever_status(
-                    frame,
-                    "Aguardando QR Code - Q para sair",
-                    (0, 255, 255),
-                )
-
-            cv2.imshow(
-                "Monitoramento de acesso",
-                frame,
-            )
-
-            if (
-                cv2.waitKey(1) & 0xFF
-                == ord("q")
-            ):
+            desenhar_status(imagem, texto, cor)
+            cv2.imshow("Monitoramento de acesso", imagem)
+            if cv2.waitKey(1) & 0xFF in (ord("q"), 27):
                 break
-
     finally:
         camera.release()
         cv2.destroyAllWindows()
-
-        print("\nMONITORAMENTO ENCERRADO")
-        print("Câmera liberada corretamente.")
 
 
 if __name__ == "__main__":
