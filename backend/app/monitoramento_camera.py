@@ -171,20 +171,92 @@ def executar_monitoramento():
                 confirmacoes = 0
                 inicio_verificacao = None
 
-            if codigo_ativo and validacao is None and not concluido:
+            if (
+                codigo_ativo
+                and validacao is None
+                and not concluido
+            ):
                 try:
-                    validacao = validar_qrcode_api(codigo_ativo)
-                except ValueError as erro:
-                    validacao = {"status": "QR_INVALIDO", "mensagem": str(erro)}
+                    validacao = validar_qrcode_api(
+                        codigo_ativo
+                    )
 
-                if validacao.get("status") == "IDENTIFICADO":
+                except ValueError as erro:
+                    validacao = {
+                        "status": "QR_INVALIDO",
+                        "mensagem": str(erro),
+                    }
+
+                if (
+                    validacao.get("status")
+                    == "IDENTIFICADO"
+                ):
                     inicio_verificacao = agora
-                    print("QR validado. Verificando capacete e óculos...")
+
+                    colaborador = (
+                        validacao.get("colaborador")
+                        or {}
+                    )
+
+                    colaborador_id = (
+                        colaborador.get("id")
+                        or validacao.get(
+                            "colaborador_id"
+                        )
+                        or "Não informado"
+                    )
+
+                    nome = (
+                        colaborador.get("nome")
+                        or validacao.get("nome")
+                        or "Não informado"
+                    )
+
+                    matricula = (
+                        colaborador.get("matricula")
+                        or validacao.get("matricula")
+                        or "Não informada"
+                    )
+
+                    setor = (
+                        colaborador.get("setor")
+                        or validacao.get("setor")
+                        or "Não informado"
+                    )
+
+                    funcao = (
+                        colaborador.get("funcao")
+                        or validacao.get("funcao")
+                        or "Não informada"
+                    )
+
+                    print()
+                    print("=" * 60)
+                    print("QR CODE VALIDADO")
+                    print(
+                        "ID do colaborador: "
+                        f"{colaborador_id}"
+                    )
+                    print(f"Nome: {nome}")
+                    print(f"Matrícula: {matricula}")
+                    print(f"Setor: {setor}")
+                    print(f"Função: {funcao}")
+                    print(
+                        "Iniciando verificação de "
+                        "capacete e óculos..."
+                    )
+                    print("=" * 60)
+
                 else:
-                    status_final = validacao.get("mensagem", "QR não autorizado")
+                    status_final = validacao.get(
+                        "mensagem",
+                        "QR não autorizado",
+                    )
+
                     cor_final = (0, 0, 255)
                     concluido = True
                     momento_conclusao = agora
+
                     print(status_final)
 
             imagem = frame

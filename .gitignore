@@ -56,6 +56,12 @@ arduino/**/secrets.h
 
 # YOLO - modelos, resultados e datasets locais
 *.pt
+
+# Mantém somente o modelo final utilizado pela aplicação
+!vision/modelos/
+!vision/modelos/controle_epi_yolo26n_webcam_v3_best.pt
+
+# Resultados temporários e datasets permanecem locais
 runs/
 vision/datasets/
 vision/dataset_local/
