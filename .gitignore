@@ -29,7 +29,8 @@ dist/
 *.egg-info/
 
 # Configurações locais de editores
-.vscode/
+.vscode/*
+!.vscode/settings.json
 .idea/
 
 # Arquivos do sistema operacional

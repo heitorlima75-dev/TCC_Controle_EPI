@@ -1,4 +1,6 @@
 from base64 import b64encode
+from datetime import timedelta, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from io import BytesIO
 from pathlib import Path
 
@@ -43,6 +45,37 @@ PASTA_PROJETO = Path(__file__).resolve().parents[2]
 PASTA_TEMPLATES = PASTA_PROJETO / "frontend" / "templates"
 PASTA_STATIC = PASTA_PROJETO / "frontend" / "static"
 load_dotenv(PASTA_PROJETO / ".env")
+try:
+    FUSO_HORARIO_LOCAL = ZoneInfo(
+        "America/Sao_Paulo"
+    )
+
+except ZoneInfoNotFoundError:
+    # Alternativa para computadores Windows sem
+    # o banco de fusos horários instalado.
+    FUSO_HORARIO_LOCAL = timezone(
+        timedelta(hours=-3)
+    )
+
+
+def formatar_data_hora_local(data_hora):
+    """Converte uma data UTC para o horário de São Paulo."""
+
+    if data_hora is None:
+        return "-"
+
+    if data_hora.tzinfo is None:
+        data_hora = data_hora.replace(
+            tzinfo=timezone.utc
+        )
+
+    data_hora_local = data_hora.astimezone(
+        FUSO_HORARIO_LOCAL
+    )
+
+    return data_hora_local.strftime(
+        "%d/%m/%Y %H:%M:%S"
+    )
 
 def criar_app():
     """Cria e configura a aplicação Flask."""
@@ -52,6 +85,9 @@ def criar_app():
         template_folder=str(PASTA_TEMPLATES),
         static_folder=str(PASTA_STATIC),
     )
+    app.jinja_env.filters[
+    "data_hora_local"
+    ] = formatar_data_hora_local
     configurar_autenticacao(app)
 
     app.config["API_KEY"] = os.getenv(

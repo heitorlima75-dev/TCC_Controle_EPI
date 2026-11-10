@@ -5,41 +5,216 @@ from pathlib import Path
 from time import monotonic
 
 import cv2
+import numpy as np
 from dotenv import load_dotenv
 from ultralytics import YOLO
 
-from backend.app.cliente_api import registrar_acesso_api, validar_qrcode_api
-from backend.app.leitor_qrcode import criar_detector_qrcode, ler_qrcode_no_frame
+from backend.app.cliente_api import (
+    registrar_acesso_api,
+    validar_qrcode_api,
+)
+from backend.app.leitor_qrcode import (
+    criar_detector_qrcode,
+    ler_qrcode_no_frame,
+)
 
+
+# ============================================================
+# CONFIGURAÇÃO
+# ============================================================
 
 PASTA_PROJETO = Path(__file__).resolve().parents[2]
-load_dotenv(PASTA_PROJETO / ".env")
 
-CAMERA_INDEX = int(os.getenv("CAMERA_INDEX", "0"))
+load_dotenv(
+    PASTA_PROJETO / ".env"
+)
+
+CAMERA_INDEX = int(
+    os.getenv(
+        "CAMERA_INDEX",
+        "0",
+    )
+)
+
 CAMINHO_MODELO = (
-    PASTA_PROJETO / "vision" / "modelos"
+    PASTA_PROJETO
+    / "vision"
+    / "modelos"
     / "controle_epi_yolo26n_webcam_v3_best.pt"
 )
+
+
+# ============================================================
+# PARÂMETROS DA DETECÇÃO
+# ============================================================
 
 CONFIANCA_INFERENCIA = 0.25
 CONFIANCA_PESSOA = 0.50
 CONFIANCA_EPI = 0.60
 CONFIANCA_AUSENCIA = 0.25
+
 FRAMES_CONFIRMAR = 5
 PRAZO_VERIFICACAO = 10.0
 TEMPO_REARMAR_QR = 1.5
 
 
-def abrir_camera(indice):
-    camera = cv2.VideoCapture(indice, cv2.CAP_DSHOW)
-    if camera.isOpened():
-        return camera
-    camera.release()
-    return cv2.VideoCapture(indice)
+# ============================================================
+# PARÂMETROS DA CORREÇÃO DE ILUMINAÇÃO
+# ============================================================
 
+LIMIAR_BRILHO = 110.0
+GAMMA_MINIMO = 1.05
+GAMMA_MAXIMO = 1.60
+
+
+# ============================================================
+# ABERTURA DA CÂMERA
+# ============================================================
+
+def abrir_camera(indice):
+    """
+    Abre a câmera tentando diferentes backends
+    disponíveis no Windows.
+    """
+
+    backends = (
+        (
+            "Media Foundation",
+            cv2.CAP_MSMF,
+        ),
+        (
+            "DirectShow",
+            cv2.CAP_DSHOW,
+        ),
+        (
+            "Automático",
+            cv2.CAP_ANY,
+        ),
+    )
+
+    for nome_backend, backend in backends:
+        camera = cv2.VideoCapture(
+            indice,
+            backend,
+        )
+
+        if not camera.isOpened():
+            camera.release()
+            continue
+
+        camera.set(
+            cv2.CAP_PROP_FRAME_WIDTH,
+            1280,
+        )
+
+        camera.set(
+            cv2.CAP_PROP_FRAME_HEIGHT,
+            720,
+        )
+
+        captura_funcionando = False
+
+        # Permite que foco e exposição automáticos
+        # se estabilizem antes da análise.
+        for _ in range(30):
+            sucesso, _ = camera.read()
+
+            if sucesso:
+                captura_funcionando = True
+            else:
+                break
+
+        if not captura_funcionando:
+            camera.release()
+            continue
+
+        print(
+            "Câmera aberta usando: "
+            f"{nome_backend}"
+        )
+
+        return camera
+
+    raise RuntimeError(
+        f"Não foi possível abrir a câmera {indice}."
+    )
+
+
+# ============================================================
+# CORREÇÃO AUTOMÁTICA DE ILUMINAÇÃO
+# ============================================================
+
+def corrigir_iluminacao(frame):
+    """
+    Clareia moderadamente a imagem quando a região
+    central, onde a pessoa deve ficar, está escura.
+    """
+
+    imagem_cinza = cv2.cvtColor(
+        frame,
+        cv2.COLOR_BGR2GRAY,
+    )
+
+    altura, largura = imagem_cinza.shape
+
+    regiao_central = imagem_cinza[
+        int(altura * 0.15):int(altura * 0.90),
+        int(largura * 0.25):int(largura * 0.75),
+    ]
+
+    if regiao_central.size == 0:
+        return frame
+
+    brilho_medio = float(
+        regiao_central.mean()
+    )
+
+    # Não altera a imagem quando ela já está
+    # suficientemente iluminada.
+    if brilho_medio >= LIMIAR_BRILHO:
+        return frame
+
+    gamma = float(
+        np.interp(
+            brilho_medio,
+            [
+                35.0,
+                LIMIAR_BRILHO,
+            ],
+            [
+                GAMMA_MAXIMO,
+                GAMMA_MINIMO,
+            ],
+        )
+    )
+
+    tabela = np.array(
+        [
+            (
+                (valor / 255.0)
+                ** (1.0 / gamma)
+            ) * 255
+            for valor in range(256)
+        ],
+        dtype=np.uint8,
+    )
+
+    return cv2.LUT(
+        frame,
+        tabela,
+    )
+
+
+# ============================================================
+# VERIFICAÇÃO DOS EPIS
+# ============================================================
 
 def avaliar_epis(modelo, frame):
-    """Aceita apenas uma pessoa e EPIs associados à sua região da cabeça."""
+    """
+    Aceita apenas uma pessoa e associa os EPIs
+    à região superior dessa pessoa.
+    """
+
     resultado = modelo.predict(
         source=frame,
         conf=CONFIANCA_INFERENCIA,
@@ -47,31 +222,69 @@ def avaliar_epis(modelo, frame):
         device="cpu",
         verbose=False,
     )[0]
+
     imagem = resultado.plot()
     deteccoes = []
 
     if resultado.boxes is not None:
         for caixa in resultado.boxes:
+            nome = resultado.names[
+                int(caixa.cls.item())
+            ]
+
+            confianca = float(
+                caixa.conf.item()
+            )
+
+            coordenadas = [
+                float(valor)
+                for valor
+                in caixa.xyxy[0].tolist()
+            ]
+
             deteccoes.append(
                 (
-                    resultado.names[int(caixa.cls.item())],
-                    float(caixa.conf.item()),
-                    [float(valor) for valor in caixa.xyxy[0].tolist()],
+                    nome,
+                    confianca,
+                    coordenadas,
                 )
             )
 
     pessoas = [
-        (confianca, coordenadas)
-        for nome, confianca, coordenadas in deteccoes
+        (
+            confianca,
+            coordenadas,
+        )
+        for nome, confianca, coordenadas
+        in deteccoes
         if nome == "pessoa"
     ]
-    if len(pessoas) != 1 or pessoas[0][0] < CONFIANCA_PESSOA:
-        return imagem, False, False, None, None, "Mostre apenas uma pessoa"
+
+    if (
+        len(pessoas) != 1
+        or pessoas[0][0] < CONFIANCA_PESSOA
+    ):
+        return (
+            imagem,
+            False,
+            False,
+            None,
+            None,
+            "Mostre apenas uma pessoa",
+        )
 
     x1, y1, x2, y2 = pessoas[0][1]
     altura = y2 - y1
+
     if altura <= 0:
-        return imagem, False, False, None, None, "Pessoa fora de quadro"
+        return (
+            imagem,
+            False,
+            False,
+            None,
+            None,
+            "Pessoa fora de quadro",
+        )
 
     confiancas = {
         "capacete": 0.0,
@@ -79,53 +292,146 @@ def avaliar_epis(modelo, frame):
         "oculos_protecao": 0.0,
         "sem_oculos": 0.0,
     }
-    for nome, confianca, (cx1, cy1, cx2, cy2) in deteccoes:
+
+    for (
+        nome,
+        confianca,
+        coordenadas,
+    ) in deteccoes:
         if nome not in confiancas:
             continue
-        centro_x = (cx1 + cx2) / 2
-        centro_y = (cy1 + cy2) / 2
-        limite_y = y1 + altura * (0.65 if "oculos" in nome else 0.55)
-        if x1 <= centro_x <= x2 and y1 <= centro_y <= limite_y:
-            confiancas[nome] = max(confiancas[nome], confianca)
+
+        cx1, cy1, cx2, cy2 = coordenadas
+
+        centro_x = (
+            cx1 + cx2
+        ) / 2
+
+        centro_y = (
+            cy1 + cy2
+        ) / 2
+
+        limite_y = y1 + altura * (
+            0.65
+            if "oculos" in nome
+            else 0.55
+        )
+
+        pertence_a_pessoa = (
+            x1 <= centro_x <= x2
+            and y1 <= centro_y <= limite_y
+        )
+
+        if pertence_a_pessoa:
+            confiancas[nome] = max(
+                confiancas[nome],
+                confianca,
+            )
 
     capacete_ok = (
-        confiancas["capacete"] >= CONFIANCA_EPI
-        and confiancas["sem_capacete"] < CONFIANCA_AUSENCIA
+        confiancas["capacete"]
+        >= CONFIANCA_EPI
+        and confiancas["sem_capacete"]
+        < CONFIANCA_AUSENCIA
     )
+
     oculos_ok = (
-        confiancas["oculos_protecao"] >= CONFIANCA_EPI
-        and confiancas["sem_oculos"] < CONFIANCA_AUSENCIA
+        confiancas["oculos_protecao"]
+        >= CONFIANCA_EPI
+        and confiancas["sem_oculos"]
+        < CONFIANCA_AUSENCIA
+    )
+
+    if capacete_ok and oculos_ok:
+        mensagem = "Capacete e óculos OK"
+
+    else:
+        mensagem = (
+            "Ajuste os EPIs e olhe para a câmera"
+        )
+
+    confianca_capacete = (
+        confiancas["capacete"]
+        if capacete_ok
+        else None
+    )
+
+    confianca_oculos = (
+        confiancas["oculos_protecao"]
+        if oculos_ok
+        else None
     )
 
     return (
         imagem,
         capacete_ok,
         oculos_ok,
-        confiancas["capacete"] if capacete_ok else None,
-        confiancas["oculos_protecao"] if oculos_ok else None,
-        "Capacete e oculos OK" if capacete_ok and oculos_ok
-        else "Ajuste os EPIs e olhe para a camera",
+        confianca_capacete,
+        confianca_oculos,
+        mensagem,
     )
 
 
-def desenhar_status(frame, texto, cor):
-    cv2.rectangle(frame, (0, 0), (frame.shape[1], 75), (20, 20, 20), -1)
+# ============================================================
+# TEXTO EXIBIDO NA JANELA
+# ============================================================
+
+def desenhar_status(
+    frame,
+    texto,
+    cor,
+):
+    cv2.rectangle(
+        frame,
+        (0, 0),
+        (
+            frame.shape[1],
+            75,
+        ),
+        (
+            20,
+            20,
+            20,
+        ),
+        -1,
+    )
+
     cv2.putText(
-        frame, texto[:65], (15, 44), cv2.FONT_HERSHEY_SIMPLEX,
-        0.65, cor, 2, cv2.LINE_AA,
+        frame,
+        texto[:65],
+        (
+            15,
+            44,
+        ),
+        cv2.FONT_HERSHEY_SIMPLEX,
+        0.65,
+        cor,
+        2,
+        cv2.LINE_AA,
     )
 
+
+# ============================================================
+# MONITORAMENTO PRINCIPAL
+# ============================================================
 
 def executar_monitoramento():
     if not CAMINHO_MODELO.is_file():
-        raise FileNotFoundError(f"Modelo não encontrado: {CAMINHO_MODELO}")
+        raise FileNotFoundError(
+            "Modelo não encontrado: "
+            f"{CAMINHO_MODELO}"
+        )
 
-    modelo = YOLO(str(CAMINHO_MODELO))
-    camera = abrir_camera(CAMERA_INDEX)
-    if not camera.isOpened():
-        raise RuntimeError(f"Não foi possível abrir a câmera {CAMERA_INDEX}.")
+    modelo = YOLO(
+        str(CAMINHO_MODELO)
+    )
+
+    camera = abrir_camera(
+        CAMERA_INDEX
+    )
 
     detector_qr = criar_detector_qrcode()
+
     codigo_ativo = None
     validacao = None
     concluido = False
@@ -133,52 +439,104 @@ def executar_monitoramento():
     ultimo_qr_visto = 0.0
     momento_conclusao = 0.0
     confirmacoes = 0
-    status_final = "Aguardando QR Code"
-    cor_final = (0, 255, 255)
 
-    print(f"Modelo carregado: {CAMINHO_MODELO.name}")
-    print("Apresente o QR Code e depois mostre os EPIs. Q para sair.")
+    status_final = (
+        "Aguardando QR Code"
+    )
+
+    cor_final = (
+        0,
+        255,
+        255,
+    )
+
+    print(
+        "Modelo carregado: "
+        f"{CAMINHO_MODELO.name}"
+    )
+
+    print(
+        "Apresente o QR Code e depois "
+        "mostre os EPIs. Q para sair."
+    )
 
     try:
         while True:
             sucesso, frame = camera.read()
+
             if not sucesso:
-                raise RuntimeError("Não foi possível capturar a imagem da câmera.")
+                raise RuntimeError(
+                    "Não foi possível capturar "
+                    "a imagem da câmera."
+                )
+
+            # A imagem corrigida será utilizada
+            # pelo QR Code, pelo YOLO e pela janela.
+            frame = corrigir_iluminacao(
+                frame
+            )
 
             agora = monotonic()
-            leitura = ler_qrcode_no_frame(frame, detector_qr)
-            codigo_lido = leitura["codigo_qr"]
 
-            # Após a retirada do cartão, um novo QR pode iniciar outra tentativa.
+            leitura = ler_qrcode_no_frame(
+                frame,
+                detector_qr,
+            )
+
+            codigo_lido = leitura[
+                "codigo_qr"
+            ]
+
             if codigo_lido:
                 ultimo_qr_visto = agora
 
+            # Rearma o sistema depois que o cartão
+            # é retirado da câmera.
             if (
-                concluido and not codigo_lido
-                and agora - ultimo_qr_visto >= TEMPO_REARMAR_QR
-                and agora - momento_conclusao >= 3.0
+                concluido
+                and not codigo_lido
+                and agora - ultimo_qr_visto
+                >= TEMPO_REARMAR_QR
+                and agora - momento_conclusao
+                >= 3.0
             ):
                 codigo_ativo = None
                 validacao = None
                 concluido = False
-                status_final = "Aguardando QR Code"
-                cor_final = (0, 255, 255)
+                confirmacoes = 0
 
-            if codigo_lido and codigo_lido != codigo_ativo:
+                status_final = (
+                    "Aguardando QR Code"
+                )
+
+                cor_final = (
+                    0,
+                    255,
+                    255,
+                )
+
+            if (
+                codigo_lido
+                and codigo_lido
+                != codigo_ativo
+            ):
                 codigo_ativo = codigo_lido
                 validacao = None
                 concluido = False
                 confirmacoes = 0
                 inicio_verificacao = None
 
+            # Validação do QR Code pela API.
             if (
                 codigo_ativo
                 and validacao is None
                 and not concluido
             ):
                 try:
-                    validacao = validar_qrcode_api(
-                        codigo_ativo
+                    validacao = (
+                        validar_qrcode_api(
+                            codigo_ativo
+                        )
                     )
 
                 except ValueError as erro:
@@ -194,7 +552,9 @@ def executar_monitoramento():
                     inicio_verificacao = agora
 
                     colaborador = (
-                        validacao.get("colaborador")
+                        validacao.get(
+                            "colaborador"
+                        )
                         or {}
                     )
 
@@ -213,8 +573,12 @@ def executar_monitoramento():
                     )
 
                     matricula = (
-                        colaborador.get("matricula")
-                        or validacao.get("matricula")
+                        colaborador.get(
+                            "matricula"
+                        )
+                        or validacao.get(
+                            "matricula"
+                        )
                         or "Não informada"
                     )
 
@@ -233,107 +597,279 @@ def executar_monitoramento():
                     print()
                     print("=" * 60)
                     print("QR CODE VALIDADO")
+
                     print(
                         "ID do colaborador: "
                         f"{colaborador_id}"
                     )
-                    print(f"Nome: {nome}")
-                    print(f"Matrícula: {matricula}")
-                    print(f"Setor: {setor}")
-                    print(f"Função: {funcao}")
+
                     print(
-                        "Iniciando verificação de "
-                        "capacete e óculos..."
+                        f"Nome: {nome}"
                     )
+
+                    print(
+                        f"Matrícula: {matricula}"
+                    )
+
+                    print(
+                        f"Setor: {setor}"
+                    )
+
+                    print(
+                        f"Função: {funcao}"
+                    )
+
+                    print(
+                        "Iniciando verificação "
+                        "de capacete e óculos..."
+                    )
+
                     print("=" * 60)
 
                 else:
-                    status_final = validacao.get(
-                        "mensagem",
-                        "QR não autorizado",
+                    status_final = (
+                        validacao.get(
+                            "mensagem",
+                            "QR não autorizado",
+                        )
                     )
 
-                    cor_final = (0, 0, 255)
+                    cor_final = (
+                        0,
+                        0,
+                        255,
+                    )
+
                     concluido = True
                     momento_conclusao = agora
 
-                    print(status_final)
+                    print(
+                        status_final
+                    )
 
             imagem = frame
-            texto = status_final if concluido else "Aguardando QR Code"
-            cor = cor_final if concluido else (0, 255, 255)
 
-            if validacao and validacao.get("status") == "IDENTIFICADO" and not concluido:
+            texto = (
+                status_final
+                if concluido
+                else "Aguardando QR Code"
+            )
+
+            cor = (
+                cor_final
+                if concluido
+                else (
+                    0,
+                    255,
+                    255,
+                )
+            )
+
+            verificando_epis = (
+                validacao
+                and validacao.get("status")
+                == "IDENTIFICADO"
+                and not concluido
+            )
+
+            if verificando_epis:
                 try:
                     (
-                        imagem, capacete_ok, oculos_ok,
-                        confianca_capacete, confianca_oculos, mensagem,
-                    ) = avaliar_epis(modelo, frame)
-                except Exception as erro:
-                    # Falha de inferência jamais libera a passagem.
-                    print(f"Falha ao analisar EPI: {erro}")
-                    imagem = frame
-                    capacete_ok = oculos_ok = False
-                    confianca_capacete = confianca_oculos = None
-                    mensagem = "Falha na leitura de EPI"
+                        imagem,
+                        capacete_ok,
+                        oculos_ok,
+                        confianca_capacete,
+                        confianca_oculos,
+                        mensagem,
+                    ) = avaliar_epis(
+                        modelo,
+                        frame,
+                    )
 
-                confirmacoes = confirmacoes + 1 if capacete_ok and oculos_ok else 0
-                tempo = agora - inicio_verificacao
-                aprovado = confirmacoes >= FRAMES_CONFIRMAR
-                encerrado = aprovado or tempo >= PRAZO_VERIFICACAO
+                except Exception as erro:
+                    # Uma falha na inferência nunca
+                    # pode liberar a passagem.
+                    print(
+                        "Falha ao analisar EPI: "
+                        f"{erro}"
+                    )
+
+                    imagem = frame
+                    capacete_ok = False
+                    oculos_ok = False
+                    confianca_capacete = None
+                    confianca_oculos = None
+
+                    mensagem = (
+                        "Falha na leitura de EPI"
+                    )
+
+                if capacete_ok and oculos_ok:
+                    confirmacoes += 1
+
+                else:
+                    confirmacoes = 0
+
+                tempo = (
+                    agora
+                    - inicio_verificacao
+                )
+
+                aprovado = (
+                    confirmacoes
+                    >= FRAMES_CONFIRMAR
+                )
+
+                encerrado = (
+                    aprovado
+                    or tempo
+                    >= PRAZO_VERIFICACAO
+                )
 
                 if encerrado:
-                    # Um frame isolado nunca pode aprovar os dois EPIs.
-                    if not aprovado and capacete_ok and oculos_ok:
-                        capacete_ok = oculos_ok = False
-                        confianca_capacete = confianca_oculos = None
+                    # Um frame isolado não pode
+                    # aprovar os dois EPIs.
+                    if (
+                        not aprovado
+                        and capacete_ok
+                        and oculos_ok
+                    ):
+                        capacete_ok = False
+                        oculos_ok = False
+                        confianca_capacete = None
+                        confianca_oculos = None
 
                     try:
-                        resposta = registrar_acesso_api(
-                            codigo_qr=codigo_ativo,
-                            capacete_detectado=bool(capacete_ok),
-                            oculos_detectado=bool(oculos_ok),
-                            confianca_capacete=confianca_capacete,
-                            confianca_oculos=confianca_oculos,
+                        resposta = (
+                            registrar_acesso_api(
+                                codigo_qr=(
+                                    codigo_ativo
+                                ),
+                                capacete_detectado=bool(
+                                    capacete_ok
+                                ),
+                                oculos_detectado=bool(
+                                    oculos_ok
+                                ),
+                                confianca_capacete=(
+                                    confianca_capacete
+                                ),
+                                confianca_oculos=(
+                                    confianca_oculos
+                                ),
+                            )
                         )
+
                     except ValueError as erro:
                         resposta = {
-                            "status": "FALHA_REGISTRO",
+                            "status": (
+                                "FALHA_REGISTRO"
+                            ),
                             "mensagem": str(erro),
                         }
 
-                    registro = resposta.get("registro") or {}
-                    if (
-                        resposta.get("status") == "ACESSO_REGISTRADO"
-                        and registro.get("resultado") in {"LIBERADO", "NEGADO"}
-                    ):
-                        resultado = registro["resultado"]
-                        status_final = (
-                            f"{resultado}: {resposta.get('mensagem', '')}"
-                        )
-                        cor_final = (
-                            (0, 220, 0) if resultado == "LIBERADO"
-                            else (0, 0, 255)
-                        )
-                    else:
-                        status_final = "Falha no registro: acesso bloqueado"
-                        cor_final = (0, 0, 255)
+                    registro = (
+                        resposta.get("registro")
+                        or {}
+                    )
 
-                    print(status_final)
-                    concluido = True  # Evita vários POSTs para o mesmo QR.
+                    registro_valido = (
+                        resposta.get("status")
+                        == "ACESSO_REGISTRADO"
+                        and registro.get(
+                            "resultado"
+                        )
+                        in {
+                            "LIBERADO",
+                            "NEGADO",
+                        }
+                    )
+
+                    if registro_valido:
+                        resultado = registro[
+                            "resultado"
+                        ]
+
+                        status_final = (
+                            f"{resultado}: "
+                            f"{resposta.get('mensagem', '')}"
+                        )
+
+                        if resultado == "LIBERADO":
+                            cor_final = (
+                                0,
+                                220,
+                                0,
+                            )
+
+                        else:
+                            cor_final = (
+                                0,
+                                0,
+                                255,
+                            )
+
+                    else:
+                        status_final = (
+                            "Falha no registro: "
+                            "acesso bloqueado"
+                        )
+
+                        cor_final = (
+                            0,
+                            0,
+                            255,
+                        )
+
+                    print(
+                        status_final
+                    )
+
+                    concluido = True
                     momento_conclusao = agora
-                    texto, cor = status_final, cor_final
+                    texto = status_final
+                    cor = cor_final
+
                 else:
+                    tempo_restante = max(
+                        0,
+                        PRAZO_VERIFICACAO
+                        - tempo,
+                    )
+
                     texto = (
                         f"{mensagem} "
-                        f"({max(0, PRAZO_VERIFICACAO - tempo):.0f}s)"
+                        f"({tempo_restante:.0f}s)"
                     )
-                    cor = (0, 255, 255)
 
-            desenhar_status(imagem, texto, cor)
-            cv2.imshow("Monitoramento de acesso", imagem)
-            if cv2.waitKey(1) & 0xFF in (ord("q"), 27):
+                    cor = (
+                        0,
+                        255,
+                        255,
+                    )
+
+            desenhar_status(
+                imagem,
+                texto,
+                cor,
+            )
+
+            cv2.imshow(
+                "Monitoramento de acesso",
+                imagem,
+            )
+
+            tecla = (
+                cv2.waitKey(1)
+                & 0xFF
+            )
+
+            if tecla in (
+                ord("q"),
+                27,
+            ):
                 break
+
     finally:
         camera.release()
         cv2.destroyAllWindows()
