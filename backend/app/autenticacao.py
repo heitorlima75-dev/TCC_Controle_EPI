@@ -14,11 +14,20 @@ from flask import (
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 from flask_wtf.csrf import CSRFProtect
+from sqlalchemy import func, select
+from sqlalchemy.exc import SQLAlchemyError
 from werkzeug.security import check_password_hash
+
+from backend.app.modelos import Administrador
+from backend.app.orm import SessaoLocal
 
 
 csrf = CSRFProtect()
 
+
+# ============================================================
+# LIMITE DE TENTATIVAS
+# ============================================================
 
 def identificar_tentativa_login():
     """
@@ -51,6 +60,10 @@ limiter = Limiter(
 )
 
 
+# ============================================================
+# FUNÇÕES AUXILIARES
+# ============================================================
+
 def interpretar_booleano(valor):
     """Converte uma variável de ambiente em booleano."""
 
@@ -62,6 +75,156 @@ def interpretar_booleano(valor):
         "on",
     }
 
+
+def verificar_senha(
+    senha_hash,
+    senha_informada,
+):
+    """Compara uma senha com um hash de forma segura."""
+
+    if not senha_hash:
+        return False
+
+    try:
+        return check_password_hash(
+            senha_hash,
+            senha_informada,
+        )
+
+    except (TypeError, ValueError):
+        return False
+
+
+def buscar_administrador_banco(usuario):
+    """
+    Procura um administrador no banco.
+
+    Retorna uma tupla formada por:
+    - dados do administrador ou None;
+    - indicador de que a consulta ao banco funcionou.
+    """
+
+    if not usuario:
+        return None, True
+
+    try:
+        with SessaoLocal() as sessao_banco:
+            administrador = sessao_banco.scalar(
+                select(Administrador).where(
+                    func.lower(
+                        Administrador.usuario
+                    ) == usuario.lower()
+                )
+            )
+
+            if administrador is None:
+                return None, True
+
+            dados_administrador = {
+                "id": administrador.id,
+                "usuario": administrador.usuario,
+                "email": administrador.email,
+                "senha_hash": administrador.senha_hash,
+                "ativo": administrador.ativo,
+            }
+
+            return dados_administrador, True
+
+    except SQLAlchemyError:
+        current_app.logger.exception(
+            "Não foi possível consultar "
+            "o administrador no banco."
+        )
+
+        return None, False
+
+
+def validar_credenciais_ambiente(
+    usuario_informado,
+    senha_informada,
+):
+    """
+    Valida as credenciais antigas do ambiente.
+
+    Esse método existe temporariamente como contingência
+    para indisponibilidade do banco.
+    """
+
+    if not current_app.config.get(
+        "AUTH_FALLBACK_ENV",
+        False,
+    ):
+        return None
+
+    usuario_esperado = current_app.config.get(
+        "ADMIN_USERNAME",
+        "",
+    )
+
+    hash_esperado = current_app.config.get(
+        "ADMIN_PASSWORD_HASH",
+        "",
+    )
+
+    usuario_valido = hmac.compare_digest(
+        usuario_informado,
+        usuario_esperado,
+    )
+
+    senha_valida = verificar_senha(
+        hash_esperado,
+        senha_informada,
+    )
+
+    if not (
+        usuario_valido
+        and senha_valida
+    ):
+        return None
+
+    return {
+        "id": None,
+        "usuario": usuario_esperado,
+        "origem": "ambiente",
+    }
+
+
+def criar_sessao_administrativa(
+    administrador,
+):
+    """Cria a sessão autenticada do administrador."""
+
+    session.clear()
+    session.permanent = True
+
+    session[
+        "administrador_autenticado"
+    ] = True
+
+    session[
+        "administrador_usuario"
+    ] = administrador["usuario"]
+
+    administrador_id = administrador.get(
+        "id"
+    )
+
+    if administrador_id is not None:
+        session[
+            "administrador_id"
+        ] = administrador_id
+
+    session[
+        "autenticacao_origem"
+    ] = administrador.get(
+        "origem",
+        "banco",
+    )
+
+
+# ============================================================
+# CONFIGURAÇÃO DA AUTENTICAÇÃO
+# ============================================================
 
 def configurar_autenticacao(app):
     """Configura login, sessão, CSRF e limite de tentativas."""
@@ -81,14 +244,24 @@ def configurar_autenticacao(app):
         "",
     ).strip()
 
+    fallback_ambiente = interpretar_booleano(
+        os.getenv(
+            "AUTH_FALLBACK_ENV",
+            "true",
+        )
+    )
+
     if len(chave_sessao) < 32:
         raise RuntimeError(
             "SECRET_KEY não foi configurada corretamente."
         )
 
-    if not usuario_admin or not hash_senha:
+    if fallback_ambiente and (
+        not usuario_admin
+        or not hash_senha
+    ):
         raise RuntimeError(
-            "As credenciais administrativas "
+            "As credenciais administrativas de contingência "
             "não foram configuradas."
         )
 
@@ -96,6 +269,7 @@ def configurar_autenticacao(app):
         SECRET_KEY=chave_sessao,
         ADMIN_USERNAME=usuario_admin,
         ADMIN_PASSWORD_HASH=hash_senha,
+        AUTH_FALLBACK_ENV=fallback_ambiente,
         SESSION_COOKIE_NAME="controle_epi_sessao",
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
@@ -188,8 +362,8 @@ def configurar_autenticacao(app):
         """
         Autentica o administrador do sistema.
 
-        Somente respostas de senha incorreta, HTTP 401,
-        são contabilizadas no limite.
+        O banco é consultado primeiro. O ambiente somente
+        é utilizado se a consulta ao banco falhar.
         """
 
         if session.get(
@@ -215,39 +389,41 @@ def configurar_autenticacao(app):
                 "",
             )
 
-            usuario_esperado = current_app.config[
-                "ADMIN_USERNAME"
-            ]
-
-            hash_esperado = current_app.config[
-                "ADMIN_PASSWORD_HASH"
-            ]
-
-            usuario_valido = hmac.compare_digest(
-                usuario_informado,
-                usuario_esperado,
+            administrador, banco_disponivel = (
+                buscar_administrador_banco(
+                    usuario_informado
+                )
             )
 
-            try:
-                senha_valida = check_password_hash(
-                    hash_esperado,
-                    senha_informada,
+            administrador_autenticado = None
+
+            if banco_disponivel:
+                if (
+                    administrador is not None
+                    and administrador["ativo"]
+                    and verificar_senha(
+                        administrador["senha_hash"],
+                        senha_informada,
+                    )
+                ):
+                    administrador_autenticado = {
+                        "id": administrador["id"],
+                        "usuario": administrador["usuario"],
+                        "origem": "banco",
+                    }
+
+            else:
+                administrador_autenticado = (
+                    validar_credenciais_ambiente(
+                        usuario_informado,
+                        senha_informada,
+                    )
                 )
 
-            except (TypeError, ValueError):
-                senha_valida = False
-
-            if usuario_valido and senha_valida:
-                session.clear()
-                session.permanent = True
-
-                session[
-                    "administrador_autenticado"
-                ] = True
-
-                session[
-                    "administrador_usuario"
-                ] = usuario_esperado
+            if administrador_autenticado is not None:
+                criar_sessao_administrativa(
+                    administrador_autenticado
+                )
 
                 return redirect(
                     url_for("dashboard")

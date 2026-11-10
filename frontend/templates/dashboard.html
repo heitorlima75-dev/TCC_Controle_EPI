@@ -422,9 +422,9 @@ Dashboard
                             {% if acesso.data_hora %}
 
                                 {{
-                                    acesso.data_hora.strftime(
-                                        "%d/%m/%Y %H:%M:%S"
-                                    )
+                                    acesso.data_hora
+                                    | data_hora_local
+                                    
                                 }}
 
                             {% else %}

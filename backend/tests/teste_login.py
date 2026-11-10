@@ -8,6 +8,7 @@ from backend.app.web import criar_app
 
 USUARIO_TESTE = "admin_teste"
 SENHA_TESTE = "SenhaSeguraTeste123!"
+ID_ADMINISTRADOR_TESTE = 999
 
 
 def extrair_token_csrf(resposta):
@@ -26,8 +27,28 @@ def extrair_token_csrf(resposta):
     return resultado.group(1).decode("utf-8")
 
 
-def testar_login():
+@patch(
+    "backend.app.autenticacao.buscar_administrador_banco"
+)
+def testar_login(
+    buscar_administrador_mock,
+):
     """Testa login, sessão, proteção de rotas e logout."""
+
+    senha_hash_teste = generate_password_hash(
+        SENHA_TESTE
+    )
+
+    buscar_administrador_mock.return_value = (
+        {
+            "id": ID_ADMINISTRADOR_TESTE,
+            "usuario": USUARIO_TESTE,
+            "email": "admin.teste@example.com",
+            "senha_hash": senha_hash_teste,
+            "ativo": True,
+        },
+        True,
+    )
 
     app = criar_app()
 
@@ -40,10 +61,7 @@ def testar_login():
             "chave-secreta-utilizada-somente-"
             "durante-os-testes-de-login"
         ),
-        ADMIN_USERNAME=USUARIO_TESTE,
-        ADMIN_PASSWORD_HASH=generate_password_hash(
-            SENHA_TESTE
-        ),
+        AUTH_FALLBACK_ENV=False,
     )
 
     cliente = app.test_client()
@@ -108,7 +126,10 @@ def testar_login():
     )
 
     assert resposta.status_code == 401
-    assert b"Usu\xc3\xa1rio ou senha incorretos" in resposta.data
+    assert (
+        b"Usu\xc3\xa1rio ou senha incorretos"
+        in resposta.data
+    )
 
     # ========================================================
     # LOGIN CORRETO
@@ -138,6 +159,16 @@ def testar_login():
             == USUARIO_TESTE
         )
 
+        assert (
+            sessao["administrador_id"]
+            == ID_ADMINISTRADOR_TESTE
+        )
+
+        assert (
+            sessao["autenticacao_origem"]
+            == "banco"
+        )
+
     # ========================================================
     # DASHBOARD AUTENTICADO
     # ========================================================
@@ -156,11 +187,10 @@ def testar_login():
         resposta = cliente.get("/")
 
         assert resposta.status_code == 200
+
     assert b"Dashboard" in resposta.data
     assert USUARIO_TESTE.encode() in resposta.data
 
-    # O login limpa a sessão anterior por segurança.
-    # Por isso, extraímos o novo token gerado no dashboard.
     token_logout = extrair_token_csrf(
         resposta
     )
@@ -188,6 +218,11 @@ def testar_login():
             not in sessao
         )
 
+        assert (
+            "administrador_id"
+            not in sessao
+        )
+
     # ========================================================
     # ACESSO DEPOIS DO LOGOUT
     # ========================================================
@@ -199,12 +234,15 @@ def testar_login():
         "/login"
     )
 
+    assert buscar_administrador_mock.called
+
     print("\nTESTE APROVADO")
     print("Rotas administrativas protegidas.")
     print("Página de login funcionando.")
     print("Requisição sem CSRF recusada.")
     print("Senha incorreta recusada.")
-    print("Login correto criou a sessão.")
+    print("Login pelo banco criou a sessão.")
+    print("ID do administrador salvo na sessão.")
     print("Dashboard liberado após autenticação.")
     print("Logout encerrou a sessão.")
     print("Acesso após logout foi bloqueado.")
