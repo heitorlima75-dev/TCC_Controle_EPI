@@ -20,6 +20,9 @@ from werkzeug.security import check_password_hash
 
 from backend.app.modelos import Administrador
 from backend.app.orm import SessaoLocal
+from backend.app.recuperacao_senha import (
+    configurar_rotas_recuperacao,
+)
 
 
 csrf = CSRFProtect()
@@ -292,6 +295,8 @@ def configurar_autenticacao(app):
     rotas_publicas = {
         "static",
         "login",
+        "esqueci_senha",
+        "redefinir_senha",
         "healthz",
         "api_status",
         "api_validar_qrcode",
@@ -329,9 +334,36 @@ def configurar_autenticacao(app):
     # antes da validação CSRF das páginas administrativas.
     csrf.init_app(app)
 
+    configurar_rotas_recuperacao(
+        app,
+        limiter,
+    )
+
     @app.errorhandler(429)
-    def muitas_tentativas_login(_erro):
-        """Informa o bloqueio temporário do login."""
+    def muitas_tentativas(_erro):
+        """Informa o bloqueio temporário da operação."""
+
+        if request.endpoint == "esqueci_senha":
+            return render_template(
+                "esqueci_senha.html",
+                mensagem=None,
+                erro=(
+                    "Muitas solicitações de recuperação. "
+                    "Aguarde 15 minutos e tente novamente."
+                ),
+            ), 429
+
+        if request.endpoint == "redefinir_senha":
+            return render_template(
+                "redefinir_senha.html",
+                token_valido=False,
+                senha_redefinida=False,
+                limite_excedido=True,
+                erro=(
+                    "Muitas tentativas. Aguarde 15 minutos "
+                    "e solicite um novo link."
+                ),
+            ), 429
 
         usuario_informado = request.form.get(
             "usuario",

@@ -128,12 +128,23 @@
 
                     <div>
 
-                        <label
-                            for="senha"
-                            class="mb-2 block text-sm font-medium text-slate-700"
-                        >
-                            Senha
-                        </label>
+                        <div class="mb-2 flex items-center justify-between gap-4">
+
+                            <label
+                                for="senha"
+                                class="block text-sm font-medium text-slate-700"
+                            >
+                                Senha
+                            </label>
+
+                            <a
+                                href="{{ url_for('esqueci_senha') }}"
+                                class="text-sm font-semibold text-blue-600 transition hover:text-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+                            >
+                                Esqueci minha senha
+                            </a>
+
+                        </div>
 
 
                         <div class="relative">
@@ -241,13 +252,12 @@
         </div>
 
     </main>
-    
-    <script
-    src="{{ url_for('static', filename='js/login.js') }}"
-    defer
-    ></script>
 
-    
+
+    <script
+        src="{{ url_for('static', filename='js/login.js') }}"
+        defer
+    ></script>
 
 </body>
 
