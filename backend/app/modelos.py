@@ -77,6 +77,75 @@ class Administrador(Base):
         nullable=False,
         server_default=text("CURRENT_TIMESTAMP"),
     )
+
+    # ============================================================
+# TOKENS DE RECUPERAÇÃO DE SENHA
+# ============================================================
+
+class TokenRecuperacaoSenha(Base):
+    """
+    Representa um token temporário e de uso único.
+
+    O token original nunca é armazenado no banco.
+    Somente o hash SHA-256 é persistido.
+    """
+
+    __tablename__ = "tokens_recuperacao_senha"
+
+    __table_args__ = (
+        CheckConstraint(
+            "CHAR_LENGTH(token_hash) = 64",
+            name="chk_token_recuperacao_hash",
+        ),
+
+        Index(
+            "idx_tokens_recuperacao_administrador",
+            "administrador_id",
+        ),
+
+        Index(
+            "idx_tokens_recuperacao_expiracao",
+            "expira_em",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(
+        BigInteger,
+        primary_key=True,
+        autoincrement=True,
+    )
+
+    administrador_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey(
+            "administradores.id",
+            name="fk_token_recuperacao_administrador",
+            ondelete="CASCADE",
+        ),
+        nullable=False,
+    )
+
+    token_hash: Mapped[str] = mapped_column(
+        String(64),
+        nullable=False,
+        unique=True,
+    )
+
+    expira_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+    )
+
+    utilizado_em: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    criado_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=text("CURRENT_TIMESTAMP"),
+    )
 # ============================================================
 # COLABORADORES
 # ============================================================
