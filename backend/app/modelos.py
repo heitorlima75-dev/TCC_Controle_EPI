@@ -16,7 +16,67 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from backend.app.orm import Base
 
+# ============================================================
+# ADMINISTRADORES
+# ============================================================
 
+class Administrador(Base):
+    """Representa um administrador autorizado do sistema."""
+
+    __tablename__ = "administradores"
+
+    __table_args__ = (
+        CheckConstraint(
+            "BTRIM(usuario) <> ''",
+            name="chk_administrador_usuario_preenchido",
+        ),
+
+        CheckConstraint(
+            "BTRIM(email) <> ''",
+            name="chk_administrador_email_preenchido",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(
+        BigInteger,
+        primary_key=True,
+        autoincrement=True,
+    )
+
+    usuario: Mapped[str] = mapped_column(
+        String(80),
+        nullable=False,
+        unique=True,
+    )
+
+    email: Mapped[str] = mapped_column(
+        String(254),
+        nullable=False,
+        unique=True,
+    )
+
+    senha_hash: Mapped[str] = mapped_column(
+        String(255),
+        nullable=False,
+    )
+
+    ativo: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        server_default=text("TRUE"),
+    )
+
+    criado_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=text("CURRENT_TIMESTAMP"),
+    )
+
+    atualizado_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=text("CURRENT_TIMESTAMP"),
+    )
 # ============================================================
 # COLABORADORES
 # ============================================================
