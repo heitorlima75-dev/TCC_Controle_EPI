@@ -4,13 +4,13 @@ Projeto de Trabalho de Conclusão de Curso de **Tecnologia em Automação Indust
 
 O sistema combina identificação por **QR Code**, detecção de **capacete e óculos de proteção por visão computacional**, registro de acessos e comunicação com um protótipo físico baseado em **ESP32**.
 
-> **Status:** protótipo acadêmico em desenvolvimento. O modelo YOLO já foi treinado e experimentado na webcam. O cliente integrado de câmera passou na verificação de sintaxe, mas sua execução e o fluxo completo de acesso ainda precisam ser validados.
+> **Status:** integração de software validada. O fluxo QR Code + YOLO + API Flask + Render + Neon foi executado com sucesso. Os quatro cenários de uso dos EPIs foram registrados corretamente no histórico. A integração física final com MQTT, ESP32 e servo permanece em desenvolvimento.
 
 **Ambiente prioritário: execução local no PC do SENAI.** O uso da nuvem fica como alternativa, sem ser requisito para os testes locais planejados.
 
 **Dashboard local, após iniciar o Flask:** [http://127.0.0.1:5000](http://127.0.0.1:5000)
 
-**Atualização:** 4 de novembro de 2026.
+**Atualização:** 9 de novembro de 2026.
 
 ## Escolha do modo de uso
 
@@ -29,7 +29,7 @@ O projeto será utilizado tanto em casa quanto nos computadores do SENAI. Como o
 
 **Importante:** mudar `DB_MODE` não muda o destino das requisições HTTP da câmera. É preciso configurar separadamente o banco usado pelo Flask e a URL usada pelo cliente da API.
 
-Os comandos abaixo documentam a operação pretendida. A execução completa do novo cliente integrado ainda está pendente de validação nos dois ambientes.
+O fluxo completo foi validado no modo nuvem usando webcam e inferência local, API publicada no Render e banco PostgreSQL no Neon. No PC do SENAI também foram confirmados o ambiente Python 3.10, o carregamento do modelo, a câmera integrada e a identificação de colaborador no modo local. O acionamento físico final ainda não faz parte desta validação.
 
 ## Comece aqui — PC do SENAI
 
@@ -46,15 +46,9 @@ Se for a primeira utilização nesse computador, siga a seção **Guia principal
 | Colab, Roboflow e painel do Render | Não precisam ficar abertos |
 | Arduino IDE e ESP32 | Não são necessários para testar somente câmera, QR, API e banco |
 
-### Limites deste guia
+### Escopo confirmado deste guia
 
-Este README foi atualizado a partir dos componentes e testes documentados; o repositório atual completo ainda não foi inspecionado. Três configurações precisam ser confirmadas antes de considerar a instalação reproduzível do zero:
-
-1. Os arquivos de dependências usados pela aplicação e pela visão.
-2. O nome da variável que define a URL em `backend/app/cliente_api.py`.
-3. O procedimento de criação/migração das tabelas do banco local e eventuais dependências MQTT no registro de acesso.
-
-Esses pontos estão sinalizados nas etapas correspondentes. Não substituir por nomes ou comandos inventados. A edição deste README não altera o código, a configuração do Render ou o banco.
+O cliente da câmera utiliza `API_BASE_URL` para escolher entre a API local e o Render. O banco é selecionado separadamente por `DB_MODE`. No ambiente local do SENAI, as migrações foram aplicadas até o estado mais recente e os testes da aplicação foram aprovados. Dependências, pesos do YOLO, `.env` e credenciais continuam específicos de cada computador e devem ser preparados conforme as seções abaixo.
 
 ## Objetivo
 
@@ -74,11 +68,12 @@ O QR Code identifica a credencial vinculada ao cadastro; **não comprova que que
 | Histórico de acessos com filtros e paginação | Testado |
 | API de validação de QR e registro de acesso | Testada com solicitações controladas |
 | Aplicação web no Render e banco Neon | Em uso |
-| Modelo YOLO para capacete e óculos | Treinado; testes visuais realizados na webcam |
-| Cliente integrado de câmera, QR e API | Código preparado; sintaxe aprovada; execução integrada pendente |
+| Modelo YOLO para capacete e óculos | Treinado e validado na webcam com quatro cenários |
+| Cliente integrado de câmera, QR e API | Fluxo completo validado em ambiente local e com a API em nuvem |
 | Comunicação MQTT com ESP32 e LEDs | Testada separadamente com mensagens LIBERADO e NEGADO |
 | Servo e montagem física | Ensaios realizados; integração final pendente |
 | Recuperação de senha por e-mail e executável local | Planejados |
+| Conversão de data e hora | UTC armazenado no banco e exibido no fuso de São Paulo |
 
 Os testes anteriores de cada componente não substituem os testes de integração nem garantem o funcionamento da versão mais recente de todo o sistema.
 
@@ -178,9 +173,10 @@ As configurações locais são carregadas de um arquivo `.env` na raiz do projet
 | `ADMIN_PASSWORD_HASH` | Hash da senha administrativa |
 | `SESSION_COOKIE_SECURE` | Uso de cookie seguro no ambiente HTTPS |
 | `API_KEY` | Autenticação das solicitações protegidas à API |
+| `API_BASE_URL` | Endereço da API usada pelo cliente da câmera |
 | `CAMERA_INDEX` | Índice da webcam, normalmente `0` |
 
-A URL de destino da API e os parâmetros MQTT devem seguir os nomes efetivamente lidos pelos respectivos módulos. Esta tabela não substitui a conferência da configuração atual do projeto.
+Para o modo local, use `API_BASE_URL=http://127.0.0.1:5000`. Para o modo nuvem, use `API_BASE_URL=https://tcc-controle-epi.onrender.com`. Os parâmetros MQTT devem seguir os nomes efetivamente lidos pelo firmware e pelos módulos atuais.
 
 Não publicar `.env`, `secrets.h`, senhas, chaves de API ou URLs de banco com credenciais. Exemplos de configuração devem conter somente valores fictícios. Credenciais expostas devem ser substituídas.
 
@@ -303,9 +299,10 @@ API_KEY="SUBSTITUA_POR_OUTRA_CHAVE_ALEATORIA"
 # HTTP local e webcam
 SESSION_COOKIE_SECURE=false
 CAMERA_INDEX=0
+API_BASE_URL="http://127.0.0.1:5000"
 ```
 
-Esse é um exemplo-base, não uma configuração pronta: a variável de URL do cliente será acrescentada após conferência da etapa 2, assim como qualquer outra configuração exigida pelos módulos atuais.
+Esse é um exemplo-base, não uma configuração pronta. Substitua credenciais, chaves e conexão do banco pelos valores exclusivos do computador.
 
 Execute o comando abaixo duas vezes, separadamente, para gerar valores distintos para `SECRET_KEY` e `API_KEY`. Guarde os resultados somente na configuração privada:
 
@@ -342,9 +339,19 @@ O endereço-base deve ser:
 http://127.0.0.1:5000
 ```
 
-**Ponto a conferir no código atual:** o nome da variável de ambiente que define essa URL ainda não foi confirmado. No VS Code, abra `backend/app/cliente_api.py` e procure a URL do Render, `os.getenv` ou `BASE_URL`. Use o nome realmente lido pelo módulo; não invente uma variável no `.env`, pois o programa poderá ignorá-la.
+O módulo `backend/app/cliente_api.py` lê a variável `API_BASE_URL`. Para o modo local, configure:
 
-Se a URL estiver fixa no código, será necessário torná-la configurável antes de alternar os ambientes. A `API_KEY` utilizada pelo cliente deve corresponder à esperada pelo Flask local. Reinicie os processos após alterar a configuração.
+```dotenv
+API_BASE_URL="http://127.0.0.1:5000"
+```
+
+Para utilizar a API publicada:
+
+```dotenv
+API_BASE_URL="https://tcc-controle-epi.onrender.com"
+```
+
+A `API_KEY` utilizada pelo cliente deve corresponder à esperada pela API escolhida. Reinicie o processo da câmera após alterar a configuração.
 
 ### 3. Abrir o servidor — terminal 1
 
@@ -443,7 +450,7 @@ python -m backend.app.monitoramento_camera
 - [ ] Câmera abre e encerra sem apresentar QR.
 - [ ] Dependências de MQTT verificadas antes de registrar uma tentativa.
 
-**Estado confirmado até esta atualização:** somente a verificação de sintaxe do novo cliente integrado foi aprovada. Os itens acima devem ser marcados conforme os testes forem realizados no PC do SENAI, não por suposição.
+**Estado confirmado até esta atualização:** ambiente Python 3.10, modelo v3, câmera, banco local, migrações, login, páginas e identificação de colaborador foram verificados no PC do SENAI. Os quatro cenários completos de EPI foram validados usando a API em nuvem e o colaborador de teste Ricardo.
 
 ## Alternativa — utilização com a nuvem
 
@@ -471,9 +478,24 @@ python -m py_compile backend/app/monitoramento_camera.py
 python -m backend.app.monitoramento_camera
 ```
 
-**Próxima verificação pendente:** abrir o programa sem apresentar um QR Code, confirmar o carregamento do modelo e a abertura da câmera. Pressione **Q** ou **Esc**, com a janela da câmera ativa, para encerrar.
+**Resultado confirmado:** o modelo v3 foi carregado, a câmera abriu corretamente, o QR Code identificou o colaborador e a API registrou as decisões no histórico. Pressione **Q** ou **Esc**, com a janela da câmera ativa, para encerrar.
 
-Apresentar um QR válido poderá iniciar uma tentativa e gerar um registro no banco configurado. Nos ensaios integrados, utilizar um colaborador de teste e manter o acionamento físico desabilitado até validar o comportamento do software.
+O monitoramento aplica correção automática de iluminação em ambientes escuros antes da leitura do QR e da inferência. A iluminação frontal continua recomendada, pois correção digital excessiva pode aumentar ruído e prejudicar a detecção de óculos transparentes.
+
+### Validação integrada realizada em 9 de novembro de 2026
+
+O colaborador de teste Ricardo (`COL-000006`) foi identificado por QR Code e submetido aos quatro cenários:
+
+| Cenário | Capacete | Óculos | Resultado |
+| --- | --- | --- | --- |
+| Sem EPIs | Não detectado | Não detectado | NEGADO |
+| Somente capacete | Detectado | Não detectado | NEGADO |
+| Somente óculos de proteção | Não detectado | Detectado | NEGADO |
+| Capacete e óculos de proteção | Detectado | Detectado | LIBERADO |
+
+Também foram realizados três testes consecutivos com os dois EPIs para observar a velocidade. Todos foram liberados e registrados corretamente. A resposta visual ocorreu rapidamente após a confirmação temporal dos quadros.
+
+O histórico do Render/Neon exibiu QR válido, estado de cada EPI, resultado, motivo e data/hora. As datas permanecem armazenadas com fuso no PostgreSQL e são convertidas para `America/Sao_Paulo` na interface.
 
 ### Teste visual isolado
 
@@ -497,7 +519,7 @@ python -m backend.tests.teste_paginas_erro
 python -m backend.tests.teste_cabecalhos_seguranca
 ```
 
-Esses testes tiveram resultados aprovados nas versões verificadas anteriormente. Antes de executá-los em outra versão, conferir seus requisitos e o isolamento do banco de testes.
+Após a integração e o ajuste de fuso horário, os testes `teste_login`, `teste_paginas` e `teste_filtros_acessos` foram executados novamente e aprovados. Antes de executá-los em outra versão, confira seus requisitos e o isolamento do banco de testes.
 
 ### Compilação dos estilos
 
@@ -600,12 +622,10 @@ Antes de ligar o fluxo YOLO ao servo, validar a autorização de publicação, m
 
 ## Limitações e próximas validações
 
-- Confirmar a abertura da câmera e o carregamento do peso no cliente integrado.
-- Validar QR válido, desconhecido e credenciais/cartões não autorizados.
-- Testar as quatro combinações de uso dos EPIs no fluxo completo.
 - Verificar detecções contraditórias, oscilação, múltiplas pessoas e tempo limite.
 - Confirmar que falhas de API ou inferência não gerem liberação.
-- Conferir registro único e apresentação correta do resultado no dashboard.
+- Ampliar os ensaios com outras pessoas, distâncias, iluminações e webcams.
+- Refinar a distinção entre óculos de proteção e óculos de grau.
 - Definir e verificar o registro de tentativas com QR inválido no histórico.
 - Validar a integração completa com MQTT, ESP32 e servo.
 - Ampliar a avaliação independente do modelo quando houver condições.
