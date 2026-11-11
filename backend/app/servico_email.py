@@ -1,17 +1,26 @@
+import json
 import os
-import smtplib
-import ssl
-from email.message import EmailMessage
-from email.utils import formataddr
 from html import escape
 from pathlib import Path
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
 
 from dotenv import load_dotenv
 
 
 PASTA_PROJETO = Path(__file__).resolve().parents[2]
 
-load_dotenv(PASTA_PROJETO / ".env")
+load_dotenv(
+    PASTA_PROJETO / ".env",
+    override=True,
+)
+
+
+URL_API_BREVO = "https://api.brevo.com/v3/smtp/email"
+
+# Evita que uma falha externa deixe o servidor do Render
+# bloqueado por muito tempo.
+TEMPO_LIMITE_SEGUNDOS = 4
 
 
 class ConfiguracaoEmailErro(RuntimeError):
@@ -22,40 +31,13 @@ class EnvioEmailErro(RuntimeError):
     """Indica falha durante o envio de um e-mail."""
 
 
-def interpretar_booleano(valor):
-    """Converte uma configuração textual em booleano."""
-
-    return str(valor).strip().lower() in {
-        "1",
-        "true",
-        "sim",
-        "yes",
-        "on",
-    }
-
-
 def obter_configuracao_email():
-    """Lê e valida as configurações SMTP."""
+    """Lê e valida as configurações da API do Brevo."""
 
-    host = os.getenv(
-        "SMTP_HOST",
+    chave_api = os.getenv(
+        "BREVO_API_KEY",
         "",
     ).strip()
-
-    porta_texto = os.getenv(
-        "SMTP_PORT",
-        "587",
-    ).strip()
-
-    usuario = os.getenv(
-        "SMTP_USERNAME",
-        "",
-    ).strip()
-
-    senha = os.getenv(
-        "SMTP_PASSWORD",
-        "",
-    ).replace(" ", "").strip()
 
     remetente = os.getenv(
         "EMAIL_REMETENTE",
@@ -67,25 +49,8 @@ def obter_configuracao_email():
         "Controle EPI",
     ).strip()
 
-    usar_tls = interpretar_booleano(
-        os.getenv(
-            "SMTP_USE_TLS",
-            "true",
-        )
-    )
-
-    try:
-        porta = int(porta_texto)
-
-    except ValueError:
-        raise ConfiguracaoEmailErro(
-            "SMTP_PORT precisa ser um número inteiro."
-        ) from None
-
     configuracoes_obrigatorias = {
-        "SMTP_HOST": host,
-        "SMTP_USERNAME": usuario,
-        "SMTP_PASSWORD": senha,
+        "BREVO_API_KEY": chave_api,
         "EMAIL_REMETENTE": remetente,
     }
 
@@ -102,13 +67,9 @@ def obter_configuracao_email():
         )
 
     return {
-        "host": host,
-        "porta": porta,
-        "usuario": usuario,
-        "senha": senha,
+        "chave_api": chave_api,
         "remetente": remetente,
         "nome_remetente": nome_remetente,
-        "usar_tls": usar_tls,
     }
 
 
@@ -118,61 +79,84 @@ def enviar_email(
     texto,
     html=None,
 ):
-    """Envia um e-mail utilizando o servidor SMTP configurado."""
+    """Envia um e-mail usando a API HTTPS do Brevo."""
 
     configuracao = obter_configuracao_email()
 
-    mensagem = EmailMessage()
+    destinatario = str(destinatario).strip()
+    assunto = str(assunto).strip()
+    texto = str(texto)
 
-    mensagem["Subject"] = assunto
-
-    mensagem["From"] = formataddr(
-        (
-            configuracao["nome_remetente"],
-            configuracao["remetente"],
+    if not destinatario:
+        raise EnvioEmailErro(
+            "O destinatário do e-mail não foi informado."
         )
-    )
 
-    mensagem["To"] = destinatario
+    if not assunto:
+        raise EnvioEmailErro(
+            "O assunto do e-mail não foi informado."
+        )
 
-    mensagem.set_content(texto)
+    dados = {
+        "sender": {
+            "name": configuracao["nome_remetente"],
+            "email": configuracao["remetente"],
+        },
+        "to": [
+            {
+                "email": destinatario,
+            }
+        ],
+        "subject": assunto,
+        "textContent": texto,
+    }
 
     if html:
-        mensagem.add_alternative(
-            html,
-            subtype="html",
-        )
+        dados["htmlContent"] = str(html)
 
-    contexto_tls = ssl.create_default_context()
+    corpo_requisicao = json.dumps(
+        dados,
+        ensure_ascii=False,
+    ).encode("utf-8")
+
+    requisicao = Request(
+        URL_API_BREVO,
+        data=corpo_requisicao,
+        headers={
+            "accept": "application/json",
+            "api-key": configuracao["chave_api"],
+            "content-type": "application/json",
+        },
+        method="POST",
+    )
 
     try:
-        with smtplib.SMTP(
-            configuracao["host"],
-            configuracao["porta"],
-            timeout=20,
-        ) as servidor:
-            servidor.ehlo()
+        with urlopen(
+            requisicao,
+            timeout=TEMPO_LIMITE_SEGUNDOS,
+        ) as resposta:
+            codigo_http = resposta.getcode()
 
-            if configuracao["usar_tls"]:
-                servidor.starttls(
-                    context=contexto_tls
+            if codigo_http < 200 or codigo_http >= 300:
+                raise EnvioEmailErro(
+                    "O Brevo recusou o envio do e-mail."
                 )
 
-                servidor.ehlo()
+            resposta.read()
 
-            servidor.login(
-                configuracao["usuario"],
-                configuracao["senha"],
-            )
-
-            servidor.send_message(mensagem)
+    except HTTPError as erro:
+        raise EnvioEmailErro(
+            "Não foi possível enviar o e-mail "
+            f"(Brevo HTTP {erro.code})."
+        ) from erro
 
     except (
+        URLError,
+        TimeoutError,
         OSError,
-        smtplib.SMTPException,
     ) as erro:
         raise EnvioEmailErro(
-            "Não foi possível enviar o e-mail."
+            "Não foi possível conectar ao serviço de e-mail."
         ) from erro
 
 
