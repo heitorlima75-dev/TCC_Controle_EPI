@@ -1,13 +1,14 @@
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <PubSubClient.h>
+#include <ESP32Servo.h>
 #include <time.h>
 
 #include "secrets.h"
 
 
 // ============================================================
-// CONFIGURAÇÕES DO HIVEMQ
+// HIVEMQ
 // ============================================================
 
 const char MQTT_BROKER[] =
@@ -22,21 +23,30 @@ const int MQTT_QOS = 1;
 
 
 // ============================================================
-// CONFIGURAÇÕES DOS LEDS
+// PINOS DEFINITIVOS
 // ============================================================
 
 const int PINO_LED_VERDE = 25;
-const int PINO_LED_VERMELHO = 26;
-
-const unsigned long TEMPO_SINALIZACAO = 3000;
-
-bool sinalizacaoAtiva = false;
-unsigned long inicioSinalizacao = 0;
+const int PINO_SERVO = 26;
+const int PINO_LED_VERMELHO = 27;
 
 
 // ============================================================
-// CERTIFICADO RAIZ DO LET'S ENCRYPT
-// ISRG ROOT X1
+// CONFIGURAÇÕES DO SERVO
+// ============================================================
+
+// Faixa comprovadamente funcional no MG945.
+// O braço deve ser encaixado horizontalmente com o servo em 10 graus.
+// Ao receber LIBERADO, ele se desloca 80 graus até a posição levantada.
+const int ANGULO_FECHADO = 90;
+const int ANGULO_ABERTO = 10;
+
+const unsigned long TEMPO_ABERTO = 5000;
+const unsigned long TEMPO_NEGADO = 3000;
+
+
+// ============================================================
+// CERTIFICADO ISRG ROOT X1
 // ============================================================
 
 static const char CERTIFICADO_RAIZ[] PROGMEM = R"EOF(
@@ -75,115 +85,127 @@ emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
 
 
 // ============================================================
-// CLIENTES DE REDE
+// OBJETOS
 // ============================================================
 
 WiFiClientSecure clienteSeguro;
 PubSubClient clienteMqtt(clienteSeguro);
-
-unsigned long ultimaTentativaMqtt = 0;
-
-const unsigned long INTERVALO_RECONEXAO_MQTT = 5000;
+Servo servoAcesso;
 
 
 // ============================================================
-// CONTROLE DOS LEDS
+// ESTADOS
+// ============================================================
+
+enum EstadoAcesso {
+    FECHADO,
+    LIBERADO,
+    NEGADO
+};
+
+EstadoAcesso estadoAtual = FECHADO;
+
+unsigned long inicioEstado = 0;
+unsigned long ultimaTentativaMqtt = 0;
+
+const unsigned long INTERVALO_RECONEXAO = 5000;
+
+
+// ============================================================
+// CONTROLE DOS LEDS E SERVO
 // ============================================================
 
 void desligarLeds() {
-    digitalWrite(
-        PINO_LED_VERDE,
-        LOW
-    );
+    digitalWrite(PINO_LED_VERDE, LOW);
+    digitalWrite(PINO_LED_VERMELHO, LOW);
+}
 
-    digitalWrite(
-        PINO_LED_VERMELHO,
-        LOW
+
+void fecharServo() {
+    servoAcesso.write(ANGULO_FECHADO);
+}
+
+
+void estadoSeguro() {
+    fecharServo();
+    desligarLeds();
+
+    estadoAtual = FECHADO;
+    inicioEstado = 0;
+
+    Serial.println(
+        "Estado seguro: servo fechado."
     );
 }
 
 
-void sinalizarLiberado() {
-    digitalWrite(
-        PINO_LED_VERMELHO,
-        LOW
-    );
+void liberarAcesso() {
+    digitalWrite(PINO_LED_VERMELHO, LOW);
+    digitalWrite(PINO_LED_VERDE, HIGH);
 
-    digitalWrite(
-        PINO_LED_VERDE,
-        HIGH
-    );
+    servoAcesso.write(ANGULO_ABERTO);
 
-    inicioSinalizacao = millis();
-    sinalizacaoAtiva = true;
+    estadoAtual = LIBERADO;
+    inicioEstado = millis();
 
-    Serial.println(
-        "Resultado identificado: LIBERADO"
-    );
-
-    Serial.println(
-        "LED verde acionado por 3 segundos."
-    );
+    Serial.println();
+    Serial.println("ACESSO LIBERADO");
+    Serial.println("LED verde ligado.");
+    Serial.println("Servo aberto.");
 }
 
 
-void sinalizarNegado() {
-    digitalWrite(
-        PINO_LED_VERDE,
-        LOW
-    );
+void negarAcesso() {
+    fecharServo();
 
-    digitalWrite(
-        PINO_LED_VERMELHO,
-        HIGH
-    );
+    digitalWrite(PINO_LED_VERDE, LOW);
+    digitalWrite(PINO_LED_VERMELHO, HIGH);
 
-    inicioSinalizacao = millis();
-    sinalizacaoAtiva = true;
+    estadoAtual = NEGADO;
+    inicioEstado = millis();
 
-    Serial.println(
-        "Resultado identificado: NEGADO"
-    );
-
-    Serial.println(
-        "LED vermelho acionado por 3 segundos."
-    );
+    Serial.println();
+    Serial.println("ACESSO NEGADO");
+    Serial.println("LED vermelho ligado.");
+    Serial.println("Servo mantido fechado.");
 }
 
 
-void atualizarSinalizacao() {
-    if (!sinalizacaoAtiva) {
-        return;
-    }
-
-    unsigned long momentoAtual = millis();
+void atualizarSaidas() {
+    unsigned long tempoDecorrido =
+        millis() - inicioEstado;
 
     if (
-        momentoAtual - inicioSinalizacao
-        >= TEMPO_SINALIZACAO
+        estadoAtual == LIBERADO &&
+        tempoDecorrido >= TEMPO_ABERTO
     ) {
-        desligarLeds();
-
-        sinalizacaoAtiva = false;
-
         Serial.println(
-            "Sinalização finalizada."
+            "Tempo de liberação finalizado."
         );
+
+        estadoSeguro();
+    }
+
+    else if (
+        estadoAtual == NEGADO &&
+        tempoDecorrido >= TEMPO_NEGADO
+    ) {
+        Serial.println(
+            "Sinalização de acesso negado finalizada."
+        );
+
+        estadoSeguro();
     }
 }
 
 
 // ============================================================
-// CONEXÃO WI-FI
+// WI-FI
 // ============================================================
 
 void conectarWifi() {
     Serial.println();
-
-    Serial.print(
-        "Conectando ao Wi-Fi: "
-    );
-
+    Serial.print("Conectando ao Wi-Fi: ");
     Serial.println(WIFI_SSID);
 
     WiFi.mode(WIFI_STA);
@@ -198,8 +220,8 @@ void conectarWifi() {
     int tentativas = 0;
 
     while (
-        WiFi.status() != WL_CONNECTED
-        && tentativas < 60
+        WiFi.status() != WL_CONNECTED &&
+        tentativas < 60
     ) {
         delay(500);
         Serial.print(".");
@@ -213,9 +235,7 @@ void conectarWifi() {
             "Não foi possível conectar ao Wi-Fi."
         );
 
-        Serial.println(
-            "O ESP32 será reiniciado."
-        );
+        estadoSeguro();
 
         delay(3000);
         ESP.restart();
@@ -225,19 +245,18 @@ void conectarWifi() {
         "Wi-Fi conectado com sucesso."
     );
 
-    Serial.print("Endereço IP: ");
+    Serial.print("IP: ");
     Serial.println(WiFi.localIP());
 }
 
 
 // ============================================================
-// SINCRONIZAÇÃO DO RELÓGIO
-// Necessária para validar o certificado TLS
+// RELÓGIO PARA TLS
 // ============================================================
 
 void sincronizarRelogio() {
     Serial.println(
-        "Sincronizando horário pela internet..."
+        "Sincronizando horário..."
     );
 
     configTime(
@@ -248,12 +267,11 @@ void sincronizarRelogio() {
     );
 
     time_t horarioAtual = time(nullptr);
-
     int tentativas = 0;
 
     while (
-        horarioAtual < 1700000000
-        && tentativas < 60
+        horarioAtual < 1700000000 &&
+        tentativas < 60
     ) {
         delay(500);
         Serial.print(".");
@@ -266,25 +284,23 @@ void sincronizarRelogio() {
 
     if (horarioAtual < 1700000000) {
         Serial.println(
-            "Não foi possível sincronizar o horário."
+            "Falha ao sincronizar horário."
         );
 
-        Serial.println(
-            "O ESP32 será reiniciado."
-        );
+        estadoSeguro();
 
         delay(3000);
         ESP.restart();
     }
 
     Serial.println(
-        "Horário sincronizado com sucesso."
+        "Horário sincronizado."
     );
 }
 
 
 // ============================================================
-// INTERPRETAÇÃO DA MENSAGEM MQTT
+// PROCESSAMENTO DOS COMANDOS
 // ============================================================
 
 String normalizarMensagem(
@@ -295,28 +311,70 @@ String normalizarMensagem(
     mensagem.replace("\r", "");
     mensagem.replace("\t", "");
 
+    mensagem.toUpperCase();
+
     return mensagem;
 }
 
 
-bool mensagemPossuiResultado(
+bool possuiResultado(
     const String& mensagem,
     const char* resultado
 ) {
-    String trechoEsperado =
-        "\"resultado\":\"";
+    String esperado =
+        "\"RESULTADO\":\"";
 
-    trechoEsperado += resultado;
-    trechoEsperado += "\"";
+    esperado += resultado;
+    esperado += "\"";
 
-    return (
-        mensagem.indexOf(trechoEsperado) >= 0
-    );
+    return mensagem.indexOf(esperado) >= 0;
+}
+
+
+void processarComando(
+    String mensagem
+) {
+    String mensagemNormalizada =
+        normalizarMensagem(mensagem);
+
+    bool comandoLiberado =
+        mensagemNormalizada == "LIBERADO" ||
+        mensagemNormalizada == "LIBERAR" ||
+        possuiResultado(
+            mensagemNormalizada,
+            "LIBERADO"
+        );
+
+    bool comandoNegado =
+        mensagemNormalizada == "NEGADO" ||
+        mensagemNormalizada == "NEGAR" ||
+        possuiResultado(
+            mensagemNormalizada,
+            "NEGADO"
+        );
+
+    if (comandoLiberado) {
+        liberarAcesso();
+    }
+
+    else if (comandoNegado) {
+        negarAcesso();
+    }
+
+    else {
+        Serial.print(
+            "Comando não reconhecido: "
+        );
+
+        Serial.println(mensagem);
+
+        estadoSeguro();
+    }
 }
 
 
 // ============================================================
-// RECEBIMENTO DAS MENSAGENS MQTT
+// CALLBACK MQTT
 // ============================================================
 
 void receberMensagem(
@@ -325,7 +383,6 @@ void receberMensagem(
     unsigned int tamanho
 ) {
     String mensagem;
-
     mensagem.reserve(tamanho);
 
     for (
@@ -339,11 +396,9 @@ void receberMensagem(
     }
 
     Serial.println();
-
     Serial.println(
         "================================"
     );
-
     Serial.println(
         "Mensagem MQTT recebida"
     );
@@ -354,34 +409,7 @@ void receberMensagem(
     Serial.print("Conteúdo: ");
     Serial.println(mensagem);
 
-    String mensagemNormalizada =
-        normalizarMensagem(mensagem);
-
-    if (
-        mensagemPossuiResultado(
-            mensagemNormalizada,
-            "LIBERADO"
-        )
-    ) {
-        sinalizarLiberado();
-    }
-    else if (
-        mensagemPossuiResultado(
-            mensagemNormalizada,
-            "NEGADO"
-        )
-    ) {
-        sinalizarNegado();
-    }
-    else {
-        Serial.println(
-            "Resultado MQTT não reconhecido."
-        );
-
-        Serial.println(
-            "Nenhum LED foi acionado."
-        );
-    }
+    processarComando(mensagem);
 
     Serial.println(
         "================================"
@@ -421,7 +449,6 @@ bool conectarMqtt() {
     }
 
     Serial.println();
-
     Serial.println(
         "Conectando ao HiveMQ..."
     );
@@ -440,7 +467,7 @@ bool conectarMqtt() {
 
     if (!conectado) {
         Serial.print(
-            "Falha na conexão MQTT. Código: "
+            "Falha MQTT. Código: "
         );
 
         Serial.println(
@@ -451,7 +478,7 @@ bool conectarMqtt() {
     }
 
     Serial.println(
-        "Conectado ao HiveMQ com sucesso."
+        "Conectado ao HiveMQ."
     );
 
     bool inscrito = clienteMqtt.subscribe(
@@ -461,7 +488,7 @@ bool conectarMqtt() {
 
     if (!inscrito) {
         Serial.println(
-            "Não foi possível assinar o tópico."
+            "Falha ao assinar o tópico."
         );
 
         clienteMqtt.disconnect();
@@ -477,48 +504,49 @@ bool conectarMqtt() {
         MQTT_TOPIC_COMANDO
     );
 
-    Serial.println(
-        "Aguardando mensagens..."
-    );
-
     return true;
 }
 
 
 // ============================================================
-// CONFIGURAÇÃO INICIAL
+// SETUP
 // ============================================================
 
 void setup() {
     Serial.begin(115200);
-
     delay(1000);
 
-    pinMode(
-        PINO_LED_VERDE,
-        OUTPUT
-    );
-
-    pinMode(
-        PINO_LED_VERMELHO,
-        OUTPUT
-    );
+    pinMode(PINO_LED_VERDE, OUTPUT);
+    pinMode(PINO_LED_VERMELHO, OUTPUT);
 
     desligarLeds();
 
     Serial.println();
-
     Serial.println(
         "================================"
     );
-
     Serial.println(
         "CONTROLE DE EPI - ESP32"
     );
-
     Serial.println(
         "================================"
     );
+
+    servoAcesso.setPeriodHertz(50);
+
+    servoAcesso.attach(
+        PINO_SERVO,
+        500,
+        2400
+    );
+
+    // Aguarda o sinal PWM estabilizar antes de comandar a posição inicial.
+    delay(500);
+
+    estadoSeguro();
+
+    // Dá tempo para o servo chegar à posição fechada antes de iniciar a rede.
+    delay(1000);
 
     conectarWifi();
     sincronizarRelogio();
@@ -540,27 +568,42 @@ void setup() {
     clienteMqtt.setBufferSize(512);
 
     conectarMqtt();
+
+    Serial.println();
+    Serial.println(
+        "Sistema iniciado."
+    );
+
+    Serial.println(
+        "Digite LIBERADO ou NEGADO no Monitor Serial para testar."
+    );
 }
 
 
 // ============================================================
-// EXECUÇÃO CONTÍNUA
+// LOOP
 // ============================================================
 
 void loop() {
     if (WiFi.status() != WL_CONNECTED) {
+        estadoSeguro();
+
         conectarWifi();
         sincronizarRelogio();
     }
 
     if (!clienteMqtt.connected()) {
+        if (estadoAtual == LIBERADO) {
+            negarAcesso();
+        }
+
         unsigned long momentoAtual =
             millis();
 
         if (
-            momentoAtual
-            - ultimaTentativaMqtt
-            >= INTERVALO_RECONEXAO_MQTT
+            momentoAtual -
+            ultimaTentativaMqtt >=
+            INTERVALO_RECONEXAO
         ) {
             ultimaTentativaMqtt =
                 momentoAtual;
@@ -569,9 +612,19 @@ void loop() {
         }
     }
 
-    clienteMqtt.loop();
+    if (clienteMqtt.connected()) {
+        clienteMqtt.loop();
+    }
 
-    atualizarSinalizacao();
+    // Permite testar pelo Monitor Serial.
+    if (Serial.available()) {
+        String comando =
+            Serial.readStringUntil('\n');
+
+        processarComando(comando);
+    }
+
+    atualizarSaidas();
 
     delay(10);
 }
