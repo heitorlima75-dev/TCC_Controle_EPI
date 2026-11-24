@@ -18,6 +18,7 @@ import time
 from pathlib import Path
 
 import cv2
+import numpy as np
 import paho.mqtt.client as mqtt
 from dotenv import load_dotenv
 from ultralytics import YOLO
@@ -39,7 +40,7 @@ MODELO_PADRAO = (
     RAIZ_PROJETO
     / "vision"
     / "modelos"
-    / "controle_epi_yolo26n_webcam_v3_best.pt"
+    / "controle_epi_yolo26n_webcam_v4_bone_best.pt"
 )
 
 
@@ -65,6 +66,15 @@ CONFIANCA_MINIMA = float(
         "0.45",
     )
 )
+
+
+# ============================================================
+# PARÂMETROS DA CORREÇÃO DE ILUMINAÇÃO
+# ============================================================
+
+LIMIAR_BRILHO = 110.0
+GAMMA_MINIMO = 1.05
+GAMMA_MAXIMO = 1.60
 
 
 # ============================================================
@@ -401,6 +411,69 @@ def abrir_camera():
 
 
 # ============================================================
+# CORREÇÃO AUTOMÁTICA DE ILUMINAÇÃO
+# ============================================================
+
+def corrigir_iluminacao(frame):
+    """
+    Clareia moderadamente a imagem quando a região
+    central, onde a pessoa deve ficar, está escura.
+    """
+
+    imagem_cinza = cv2.cvtColor(
+        frame,
+        cv2.COLOR_BGR2GRAY,
+    )
+
+    altura, largura = imagem_cinza.shape
+
+    regiao_central = imagem_cinza[
+        int(altura * 0.15):int(altura * 0.90),
+        int(largura * 0.25):int(largura * 0.75),
+    ]
+
+    if regiao_central.size == 0:
+        return frame
+
+    brilho_medio = float(
+        regiao_central.mean()
+    )
+
+    if brilho_medio >= LIMIAR_BRILHO:
+        return frame
+
+    gamma = float(
+        np.interp(
+            brilho_medio,
+            [
+                35.0,
+                LIMIAR_BRILHO,
+            ],
+            [
+                GAMMA_MAXIMO,
+                GAMMA_MINIMO,
+            ],
+        )
+    )
+
+    tabela = np.array(
+        [
+            (
+                (valor / 255.0)
+                ** (1.0 / gamma)
+            ) * 255
+            for valor in range(256)
+        ],
+        dtype=np.uint8,
+    )
+
+    return cv2.LUT(
+        frame,
+        tabela,
+    )
+
+
+# ============================================================
 # PROGRAMA PRINCIPAL
 # ============================================================
 
@@ -450,6 +523,12 @@ def executar():
                 )
 
                 break
+
+            # A decisão do YOLO e a janela utilizam
+            # o mesmo quadro com iluminação corrigida.
+            quadro = corrigir_iluminacao(
+                quadro
+            )
 
             resultado = modelo.predict(
                 source=quadro,

@@ -40,7 +40,7 @@ CAMINHO_MODELO = (
     PASTA_PROJETO
     / "vision"
     / "modelos"
-    / "controle_epi_yolo26n_webcam_v3_best.pt"
+    / "controle_epi_yolo26n_webcam_v5_capacete_sombra_best.pt"
 )
 
 

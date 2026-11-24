@@ -3,6 +3,7 @@ import time
 from pathlib import Path
 
 import cv2
+import numpy as np
 from dotenv import load_dotenv
 from ultralytics import YOLO
 
@@ -26,10 +27,19 @@ CAMERA_INDEX = int(
 CAMINHO_MODELO = (
     PASTA_VISION
     / "modelos"
-    / "controle_epi_yolo26n_webcam_v3_best.pt"
+    / "controle_epi_yolo26n_webcam_v5_capacete_sombra_best.pt"
 )
 
 CONFIANCA_MINIMA = 0.25
+
+
+# ============================================================
+# PARÂMETROS DA CORREÇÃO DE ILUMINAÇÃO
+# ============================================================
+
+LIMIAR_BRILHO = 110.0
+GAMMA_MINIMO = 1.05
+GAMMA_MAXIMO = 1.60
 
 
 # ============================================================
@@ -50,6 +60,69 @@ def abrir_camera(indice):
     camera.release()
 
     return cv2.VideoCapture(indice)
+
+
+# ============================================================
+# CORREÇÃO AUTOMÁTICA DE ILUMINAÇÃO
+# ============================================================
+
+def corrigir_iluminacao(frame):
+    """
+    Clareia moderadamente a imagem quando a região
+    central, onde a pessoa deve ficar, está escura.
+    """
+
+    imagem_cinza = cv2.cvtColor(
+        frame,
+        cv2.COLOR_BGR2GRAY,
+    )
+
+    altura, largura = imagem_cinza.shape
+
+    regiao_central = imagem_cinza[
+        int(altura * 0.15):int(altura * 0.90),
+        int(largura * 0.25):int(largura * 0.75),
+    ]
+
+    if regiao_central.size == 0:
+        return frame
+
+    brilho_medio = float(
+        regiao_central.mean()
+    )
+
+    if brilho_medio >= LIMIAR_BRILHO:
+        return frame
+
+    gamma = float(
+        np.interp(
+            brilho_medio,
+            [
+                35.0,
+                LIMIAR_BRILHO,
+            ],
+            [
+                GAMMA_MAXIMO,
+                GAMMA_MINIMO,
+            ],
+        )
+    )
+
+    tabela = np.array(
+        [
+            (
+                (valor / 255.0)
+                ** (1.0 / gamma)
+            ) * 255
+            for valor in range(256)
+        ],
+        dtype=np.uint8,
+    )
+
+    return cv2.LUT(
+        frame,
+        tabela,
+    )
 
 
 # ============================================================
@@ -251,6 +324,12 @@ def testar_modelo_camera():
                     "o frame da câmera."
                 )
                 break
+
+            # O YOLO, as caixas e a janela utilizam
+            # o mesmo frame com iluminação corrigida.
+            frame = corrigir_iluminacao(
+                frame
+            )
 
             inicio = time.perf_counter()
 

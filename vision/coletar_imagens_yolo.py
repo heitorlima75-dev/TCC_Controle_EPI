@@ -28,7 +28,10 @@ PASTA_DATASET = (
     / "dataset_local"
 )
 
-META_POR_CENARIO = 100
+# Serão coletadas 100 imagens em cada cenário selecionado.
+META_POR_CENARIO = 40
+
+# Intervalo entre as fotografias automáticas.
 INTERVALO_CAPTURA = 0.8
 
 CENARIOS = {
@@ -48,6 +51,18 @@ CENARIOS = {
         "pasta": "capacete_oculos",
         "nome": "CAPACETE E OCULOS",
     },
+    ord("5"): {
+        "pasta": "bone_sem_oculos",
+        "nome": "BONE SEM OCULOS DE PROTECAO",
+    },
+    ord("6"): {
+        "pasta": "bone_com_oculos",
+        "nome": "BONE COM OCULOS DE PROTECAO",
+    },
+    ord("7"): {
+        "pasta": "capacete_sombra",
+        "nome": "CAPACETE COM SOMBRA",
+    },
 }
 
 
@@ -56,7 +71,7 @@ CENARIOS = {
 # ============================================================
 
 def abrir_camera(indice):
-    """Abre a webcam no Windows."""
+    """Abre a webcam, priorizando o DirectShow no Windows."""
 
     camera = cv2.VideoCapture(
         indice,
@@ -72,7 +87,7 @@ def abrir_camera(indice):
 
 
 def preparar_pastas():
-    """Cria uma pasta para cada cenário."""
+    """Cria a pasta principal e uma pasta para cada cenário."""
 
     PASTA_DATASET.mkdir(
         parents=True,
@@ -92,7 +107,7 @@ def preparar_pastas():
 
 
 def contar_imagens(pasta):
-    """Conta as imagens existentes na pasta."""
+    """Conta as imagens JPG existentes na pasta."""
 
     return len(
         list(pasta.glob("*.jpg"))
@@ -100,7 +115,7 @@ def contar_imagens(pasta):
 
 
 def salvar_imagem(frame, pasta):
-    """Salva um frame original, sem o painel."""
+    """Salva o frame original sem o painel de informações."""
 
     nome_arquivo = (
         datetime.now()
@@ -128,7 +143,7 @@ def desenhar_painel(
     quantidade,
     capturando,
 ):
-    """Mostra instruções e informações na tela."""
+    """Mostra as informações da coleta na imagem."""
 
     largura = imagem.shape[1]
 
@@ -142,7 +157,7 @@ def desenhar_painel(
 
     if cenario is None:
         nome_cenario = (
-            "PRESSIONE 1, 2, 3 OU 4"
+            "PRESSIONE UMA TECLA DE 1 A 7"
         )
 
     else:
@@ -199,7 +214,7 @@ def desenhar_painel(
     cv2.putText(
         imagem,
         (
-            "1-4: escolher | "
+            "1-7: escolher | "
             "ESPACO: iniciar/pausar | "
             "Q ou ESC: sair"
         ),
@@ -217,7 +232,7 @@ def desenhar_painel(
 # ============================================================
 
 def coletar_imagens():
-    """Captura imagens para o refinamento do YOLO."""
+    """Captura imagens para o treinamento e refinamento do YOLO."""
 
     preparar_pastas()
 
@@ -243,18 +258,28 @@ def coletar_imagens():
     cenario_atual = None
     capturando = False
     ultima_captura = 0.0
+    meta_informada = False
 
+    print("=" * 60)
     print("COLETA DE IMAGENS PARA O YOLO")
+    print("=" * 60)
     print()
     print("1 - Sem os EPIs")
     print("2 - Somente capacete")
     print("3 - Somente óculos")
     print("4 - Capacete e óculos")
+    print("5 - Boné sem óculos de proteção")
+    print("6 - Boné com óculos de proteção")
+    print("7 - Capacete com sombra")
     print()
     print(
-        "Depois de escolher, pressione ESPAÇO "
-        "para iniciar ou pausar."
+        "Depois de escolher um cenário, pressione "
+        "ESPAÇO para iniciar ou pausar."
     )
+    print(
+        "Pressione Q ou ESC para encerrar."
+    )
+    print()
 
     try:
         while True:
@@ -281,6 +306,23 @@ def coletar_imagens():
 
                 if quantidade >= META_POR_CENARIO:
                     capturando = False
+
+                    if not meta_informada:
+                        print()
+                        print(
+                            "Meta atingida para o cenário:"
+                        )
+
+                        print(
+                            cenario_atual["nome"]
+                        )
+
+                        print(
+                            "Escolha outro cenário ou "
+                            "pressione Q para sair."
+                        )
+
+                        meta_informada = True
 
                 momento_atual = time.monotonic()
 
@@ -318,7 +360,7 @@ def coletar_imagens():
             )
 
             cv2.imshow(
-                "Coleta de imagens - YOLO V2",
+                "Coleta de imagens - YOLO - Refinamento com bone",
                 visualizacao,
             )
 
@@ -327,31 +369,94 @@ def coletar_imagens():
             if tecla in CENARIOS:
                 cenario_atual = CENARIOS[tecla]
                 capturando = False
+                meta_informada = False
+
+                pasta_atual = (
+                    PASTA_DATASET
+                    / cenario_atual["pasta"]
+                )
+
+                quantidade_existente = contar_imagens(
+                    pasta_atual
+                )
 
                 print()
+                print("=" * 60)
+
                 print(
                     "Cenário selecionado:",
                     cenario_atual["nome"],
                 )
 
                 print(
-                    "Pressione ESPAÇO "
-                    "para começar."
+                    "Pasta:",
+                    pasta_atual,
                 )
+
+                print(
+                    "Imagens existentes:",
+                    quantidade_existente,
+                )
+
+                if (
+                    quantidade_existente
+                    >= META_POR_CENARIO
+                ):
+                    print(
+                        "Este cenário já atingiu "
+                        "a meta de imagens."
+                    )
+
+                else:
+                    print(
+                        "Pressione ESPAÇO "
+                        "para começar."
+                    )
+
+                print("=" * 60)
 
             elif tecla == ord(" "):
                 if cenario_atual is None:
                     print(
                         "Escolha primeiro um "
-                        "cenário de 1 a 4."
+                        "cenário de 1 a 7."
                     )
 
                 else:
-                    capturando = not capturando
-                    ultima_captura = 0.0
+                    pasta_atual = (
+                        PASTA_DATASET
+                        / cenario_atual["pasta"]
+                    )
+
+                    quantidade = contar_imagens(
+                        pasta_atual
+                    )
+
+                    if quantidade >= META_POR_CENARIO:
+                        capturando = False
+
+                        print(
+                            "A meta deste cenário "
+                            "já foi atingida."
+                        )
+
+                    else:
+                        capturando = not capturando
+                        ultima_captura = 0.0
+
+                        if capturando:
+                            print(
+                                "Captura iniciada."
+                            )
+
+                        else:
+                            print(
+                                "Captura pausada."
+                            )
 
             elif tecla in (
                 ord("q"),
+                ord("Q"),
                 27,
             ):
                 break
@@ -361,7 +466,9 @@ def coletar_imagens():
         cv2.destroyAllWindows()
 
     print()
+    print("=" * 60)
     print("COLETA ENCERRADA")
+    print("=" * 60)
 
     total = 0
 
@@ -383,7 +490,13 @@ def coletar_imagens():
             quantidade,
         )
 
-    print("Total:", total)
+    print()
+    print("Total de imagens:", total)
+
+    print(
+        "Imagens salvas em:",
+        PASTA_DATASET,
+    )
 
 
 if __name__ == "__main__":
