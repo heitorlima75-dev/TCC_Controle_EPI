@@ -1,10 +1,13 @@
 """Cliente local: QR Code, verificação de EPI e registro pela API."""
 
+import json
 import os
+import ssl
 from pathlib import Path
 from time import monotonic
 
 import cv2
+import paho.mqtt.publish as publish
 import numpy as np
 from dotenv import load_dotenv
 from ultralytics import YOLO
@@ -72,73 +75,38 @@ GAMMA_MAXIMO = 1.60
 # ============================================================
 
 def abrir_camera(indice):
-    """
-    Abre a câmera tentando diferentes backends
-    disponíveis no Windows.
-    """
+    """Abre a webcam no Windows usando primeiro o DirectShow."""
 
-    backends = (
-        (
-            "Media Foundation",
-            cv2.CAP_MSMF,
-        ),
-        (
-            "DirectShow",
-            cv2.CAP_DSHOW,
-        ),
-        (
-            "Automático",
-            cv2.CAP_ANY,
-        ),
+    camera = cv2.VideoCapture(
+        indice,
+        cv2.CAP_DSHOW,
     )
 
-    for nome_backend, backend in backends:
-        camera = cv2.VideoCapture(
-            indice,
-            backend,
+    backend = "DirectShow"
+
+    if not camera.isOpened():
+        camera.release()
+        camera = cv2.VideoCapture(indice)
+        backend = "Automático"
+
+    if not camera.isOpened():
+        raise RuntimeError(
+            f"Não foi possível abrir a câmera {indice}."
         )
 
-        if not camera.isOpened():
-            camera.release()
-            continue
-
-        camera.set(
-            cv2.CAP_PROP_FRAME_WIDTH,
-            1280,
-        )
-
-        camera.set(
-            cv2.CAP_PROP_FRAME_HEIGHT,
-            720,
-        )
-
-        captura_funcionando = False
-
-        # Permite que foco e exposição automáticos
-        # se estabilizem antes da análise.
-        for _ in range(30):
-            sucesso, _ = camera.read()
-
-            if sucesso:
-                captura_funcionando = True
-            else:
-                break
-
-        if not captura_funcionando:
-            camera.release()
-            continue
-
-        print(
-            "Câmera aberta usando: "
-            f"{nome_backend}"
-        )
-
-        return camera
-
-    raise RuntimeError(
-        f"Não foi possível abrir a câmera {indice}."
+    camera.set(
+        cv2.CAP_PROP_FRAME_WIDTH,
+        1280,
     )
 
+    camera.set(
+        cv2.CAP_PROP_FRAME_HEIGHT,
+        720,
+    )
+
+    print(f"Câmera aberta usando: {backend}")
+
+    return camera
 
 # ============================================================
 # CORREÇÃO AUTOMÁTICA DE ILUMINAÇÃO
@@ -380,13 +348,16 @@ def desenhar_status(
     frame,
     texto,
     cor,
+    colaborador=None,
 ):
+    altura_painel = 130 if colaborador else 75
+
     cv2.rectangle(
         frame,
         (0, 0),
         (
             frame.shape[1],
-            75,
+            altura_painel,
         ),
         (
             20,
@@ -409,6 +380,89 @@ def desenhar_status(
         2,
         cv2.LINE_AA,
     )
+
+    if colaborador:
+        nome = str(colaborador["nome"])
+        identificador = str(colaborador["id"])
+
+        cv2.putText(
+            frame,
+            f"Colaborador: {nome}"[:55],
+            (15, 80),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.65,
+            (255, 255, 255),
+            2,
+            cv2.LINE_AA,
+        )
+
+        cv2.putText(
+            frame,
+            f"ID: {identificador}"[:55],
+            (15, 112),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.65,
+            (255, 255, 255),
+            2,
+            cv2.LINE_AA,
+        )
+
+
+# ============================================================
+# PUBLICAÇÃO MQTT APÓS O REGISTRO NA API
+# ============================================================
+
+def _variavel_obrigatoria(nome):
+    valor = os.getenv(nome, "").strip()
+
+    if not valor:
+        raise ValueError(f"{nome} não foi configurado no .env.")
+
+    return valor
+
+
+def publicar_resultado_mqtt(resultado, registro_id):
+    """Envia uma decisão registrada, sem reter o comando no broker."""
+
+    if resultado not in {"LIBERADO", "NEGADO"}:
+        raise ValueError("Resultado de acesso inválido para publicação MQTT.")
+
+    if registro_id is None:
+        raise ValueError("A API não informou o ID do registro de acesso.")
+
+    broker = _variavel_obrigatoria("MQTT_BROKER")
+    usuario = _variavel_obrigatoria("MQTT_USERNAME")
+    senha = _variavel_obrigatoria("MQTT_PASSWORD")
+    topico = _variavel_obrigatoria("MQTT_TOPIC_COMANDO")
+
+    porta = int(os.getenv("MQTT_PORT", "8883"))
+    qos = int(os.getenv("MQTT_QOS", "1"))
+
+    payload = json.dumps(
+        {
+            "resultado": resultado,
+            "registro_id": registro_id,
+            "origem": "monitoramento_camera",
+        },
+        ensure_ascii=False,
+    )
+
+    publish.single(
+        topic=topico,
+        payload=payload,
+        qos=qos,
+        retain=False,
+        hostname=broker,
+        port=porta,
+        keepalive=60,
+        auth={
+            "username": usuario,
+            "password": senha,
+        },
+        tls=ssl.create_default_context(),
+    )
+
+    return topico
 
 
 # ============================================================
@@ -434,6 +488,7 @@ def executar_monitoramento():
 
     codigo_ativo = None
     validacao = None
+    colaborador_em_tela = None
     concluido = False
     inicio_verificacao = None
     ultimo_qr_visto = 0.0
@@ -502,6 +557,7 @@ def executar_monitoramento():
             ):
                 codigo_ativo = None
                 validacao = None
+                colaborador_em_tela = None
                 concluido = False
                 confirmacoes = 0
 
@@ -522,6 +578,7 @@ def executar_monitoramento():
             ):
                 codigo_ativo = codigo_lido
                 validacao = None
+                colaborador_em_tela = None
                 concluido = False
                 confirmacoes = 0
                 inicio_verificacao = None
@@ -571,6 +628,11 @@ def executar_monitoramento():
                         or validacao.get("nome")
                         or "Não informado"
                     )
+
+                    colaborador_em_tela = {
+                        "id": colaborador_id,
+                        "nome": nome,
+                    }
 
                     matricula = (
                         colaborador.get(
@@ -673,6 +735,8 @@ def executar_monitoramento():
             )
 
             if verificando_epis:
+                falha_inferencia = False
+
                 try:
                     (
                         imagem,
@@ -687,12 +751,20 @@ def executar_monitoramento():
                     )
 
                 except Exception as erro:
-                    # Uma falha na inferência nunca
-                    # pode liberar a passagem.
+                    # A inferência falhou. Não atribuir
+                    # ausência de EPI nem registrar acesso.
                     print(
                         "Falha ao analisar EPI: "
                         f"{erro}"
                     )
+
+                    falha_inferencia = True
+                    status_final = (
+                        "Falha na inferência: acesso bloqueado"
+                    )
+                    cor_final = (0, 0, 255)
+                    concluido = True
+                    momento_conclusao = agora
 
                     imagem = frame
                     capacete_ok = False
@@ -721,9 +793,11 @@ def executar_monitoramento():
                 )
 
                 encerrado = (
-                    aprovado
-                    or tempo
-                    >= PRAZO_VERIFICACAO
+                    not falha_inferencia
+                    and (
+                        aprovado
+                        or tempo >= PRAZO_VERIFICACAO
+                    )
                 )
 
                 if encerrado:
@@ -776,6 +850,7 @@ def executar_monitoramento():
                     registro_valido = (
                         resposta.get("status")
                         == "ACESSO_REGISTRADO"
+                        and registro.get("id") is not None
                         and registro.get(
                             "resultado"
                         )
@@ -809,6 +884,36 @@ def executar_monitoramento():
                                 255,
                             )
 
+                        try:
+                            topico = publicar_resultado_mqtt(
+                                resultado=resultado,
+                                registro_id=registro["id"],
+                            )
+
+                            print(
+                                f"MQTT publicado: {resultado} "
+                                f"(registro {registro['id']}, "
+                                f"tópico {topico})."
+                            )
+
+                        except Exception as erro:
+                            print(
+                                "Falha ao publicar no MQTT: "
+                                f"{erro}"
+                            )
+
+                            if resultado == "LIBERADO":
+                                status_final = (
+                                    "Acesso físico não liberado: "
+                                    "falha na comunicação MQTT"
+                                )
+
+                                cor_final = (
+                                    0,
+                                    0,
+                                    255,
+                                )
+
                     else:
                         status_final = (
                             "Falha no registro: "
@@ -831,27 +936,33 @@ def executar_monitoramento():
                     cor = cor_final
 
                 else:
-                    tempo_restante = max(
-                        0,
-                        PRAZO_VERIFICACAO
-                        - tempo,
-                    )
+                    if falha_inferencia:
+                        texto = status_final
+                        cor = cor_final
 
-                    texto = (
-                        f"{mensagem} "
-                        f"({tempo_restante:.0f}s)"
-                    )
+                    else:
+                        tempo_restante = max(
+                            0,
+                            PRAZO_VERIFICACAO
+                            - tempo,
+                        )
 
-                    cor = (
-                        0,
-                        255,
-                        255,
-                    )
+                        texto = (
+                            f"{mensagem} "
+                            f"({tempo_restante:.0f}s)"
+                        )
+
+                        cor = (
+                            0,
+                            255,
+                            255,
+                        )
 
             desenhar_status(
                 imagem,
                 texto,
                 cor,
+                colaborador_em_tela,
             )
 
             cv2.imshow(
